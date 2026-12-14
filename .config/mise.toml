@@ -1,0 +1,19 @@
+[tools]
+"aqua:owenlamont/ryl" = "0.29.0"
+hk = "2.16.0"
+jq = "1.8.2"
+rumdl = "0.3.2"
+tombi = "1.11.1"
+typos = "1.52.1"
+
+[tasks.check]
+run = "hk check --no-fail-fast"
+
+[tasks.check-all]
+run = "hk check --all --no-fail-fast"
+
+[tasks.fix]
+run = "hk fix --no-fail-fast"
+
+[tasks.fix-all]
+run = "hk fix --all --no-fail-fast"
