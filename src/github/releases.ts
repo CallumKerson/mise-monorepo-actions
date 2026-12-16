@@ -8,29 +8,39 @@ import {
 import { type Package, isRootTag } from '../packages.js'
 
 /**
- * The release for `tag`, draft or published, or null. GitHub's lookup by tag
- * skips drafts, so this searches the list of releases.
+ * Index both draft and published releases. GitHub's lookup by tag skips drafts.
  */
-const findRelease = async (
-  { octokit, repository }: GitHub,
-  tag: string
-): Promise<Release | null> => {
+const readReleaseHistory = async ({
+  octokit,
+  repository
+}: GitHub): Promise<Map<string, Release>> => {
   const releases = await octokit.paginate(octokit.rest.repos.listReleases, {
     owner: repository.owner,
     per_page: 100,
     repo: repository.name
   })
-  return (
-    releases
-      .filter((release) => release.tag_name === tag)
-      .map((release) => ({
+  const history = new Map<string, Release>()
+  for (const release of releases) {
+    const tag = release.tag_name
+    if (!history.has(tag)) {
+      history.set(tag, {
         draft: release.draft,
         id: release.id,
         tag,
         url: release.html_url
-      }))
-      .at(0) ?? null
-  )
+      })
+    }
+  }
+  return history
+}
+
+/** The release for `tag` from this invocation's release history. */
+const findRelease = async (
+  github: GitHub,
+  tag: string
+): Promise<Release | null> => {
+  github.releaseHistory ??= readReleaseHistory(github)
+  return (await github.releaseHistory).get(tag) ?? null
 }
 
 /**
@@ -99,10 +109,11 @@ const createTag = async (
  * request's body as its notes
  */
 const draftRelease = async (
-  { octokit, repository }: GitHub,
+  github: GitHub,
   pkg: Package,
   merged: PendingRelease
 ): Promise<Release> => {
+  const { octokit, repository } = github
   const { data } = await octokit.rest.repos.createRelease({
     body: merged.pullRequest.body,
     draft: true,
@@ -111,7 +122,15 @@ const draftRelease = async (
     repo: repository.name,
     tag_name: merged.tag
   })
-  return { draft: true, id: data.id, tag: merged.tag, url: data.html_url }
+  const release = {
+    draft: true,
+    id: data.id,
+    tag: merged.tag,
+    url: data.html_url
+  }
+  const history = await github.releaseHistory
+  history?.set(release.tag, release)
+  return release
 }
 
 /**

@@ -21,6 +21,8 @@ interface GitHub {
   repository: Repository
   /** The default branch at the start of release discovery, shared by all packages */
   releaseBase?: Promise<string>
+  /** Loaded only if this invocation looks up a release by tag. */
+  releaseHistory?: Promise<Map<string, Release>>
 }
 
 interface PullRequest {

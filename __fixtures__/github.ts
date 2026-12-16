@@ -84,6 +84,7 @@ interface FakeRepository {
   /** The commits the fake made, by SHA */
   commits: Map<string, FakeCommit>
   releases: FakeRelease[]
+  releaseListPages: number[]
   /** Branches, such as `release/web`, that rules stop anyone moving */
   protectedBranches: Set<string>
   /** A response injected before a release branch ref update. */
@@ -216,13 +217,17 @@ const listPullRequests: Handler = (repository, request) => {
  * GET /repos/{owner}/{repo}/releases, newest first. Unlike GET
  * /releases/tags/{tag}, it lists drafts too, for a token with push access.
  */
-const listReleases: Handler = (repository, request) =>
-  page(
+const listReleases: Handler = (repository, request) => {
+  repository.releaseListPages.push(
+    Number(request.url.searchParams.get('page') ?? '1')
+  )
+  return page(
     repository.releases
       .toSorted((first, second) => second.id - first.id)
       .map((release) => releaseJson(repository, release)),
     request
   )
+}
 
 /**
  * POST /repos/{owner}/{repo}/releases. A release for an existing tag only:
@@ -666,7 +671,10 @@ const serve =
     incoming: IncomingMessage,
     outgoing: ServerResponse
   ): Promise<void> => {
-    const url = new URL(incoming.url ?? '/', 'http://localhost')
+    const url = new URL(
+      incoming.url ?? '/',
+      `http://${incoming.headers.host ?? 'localhost'}`
+    )
     const reply =
       incoming.headers.authorization === `token ${repository.token}`
         ? route(repository, {
@@ -705,6 +713,7 @@ const createGitHub = async ({
     pullRequests: [],
     readOnly: false,
     refs: new Map([['heads/main', 'a'.repeat(40)]]),
+    releaseListPages: [],
     releases: [],
     tagObjects: new Map(),
     token
