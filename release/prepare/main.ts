@@ -20,9 +20,10 @@ import {
 } from '../release-pull-requests.js'
 import { type Package, readPackages } from '../packages.js'
 import { type ReleaseTaskSettings, runReleaseTask } from '../release-tasks.js'
-import { commitOf, isClean, workingTreeChanges } from '../../shared/git.js'
 import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
+import { isClean, workingTreeChanges } from '../working-tree.js'
 import { checkMise } from '../../shared/mise.js'
+import { commitOf } from '../../shared/git.js'
 import { readReleaseInputs } from '../settings.js'
 import { readWorkspace } from '../../shared/workspace.js'
 

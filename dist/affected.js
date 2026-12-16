@@ -1,8 +1,58 @@
 import { a as setOutput, d as readWorkspace, f as splitTaskName, i as setFailed, n as getInput, p as capture, r as info, s as summary, t as getBooleanInput } from "./core-8827c92f.js";
-import { i as fullRunRevisions, n as commitOf, o as isShallow, r as filesChangedSince, s as mergeBase, t as allFiles } from "./git-72aaa437.js";
+import { n as paths, t as commitOf } from "./git-72aaa437.js";
 import { readFile } from "node:fs/promises";
 import { t as checkMise } from "./mise-a9397445.js";
 import path from "node:path";
+// affected/git.ts
+/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/** Git config for commit-tree, which needs an identity a runner doesn't have */
+const identity = [
+	"-c",
+	"user.name=mise-monorepo-actions",
+	"-c",
+	"user.email=mise-monorepo-actions@invalid",
+	"-c",
+	"commit.gpgSign=false"
+];
+/**
+* A base and head between which every file in `HEAD`'s tree was added: two
+* unreferenced commits, one with an empty tree and one with `HEAD`'s tree, as
+* mise's `--affected` has no "everything" mode
+*/
+const fullRunRevisions = async (dir) => {
+	const commitTree = async (...args) => (await capture("git", [
+		...identity,
+		"commit-tree",
+		...args
+	], { cwd: dir })).trim();
+	const base = await commitTree(emptyTree, "-m", "Nothing");
+	return {
+		base,
+		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
+	};
+};
+/**
+* The merge base of `ref` and HEAD, or empty when `ref` is missing or they
+* share no history
+*/
+const mergeBase = async (dir, ref) => {
+	try {
+		return (await capture("git", [
+			"merge-base",
+			ref,
+			"HEAD"
+		], { cwd: dir })).trim();
+	} catch {
+		return "";
+	}
+};
+/** The paths that differ between `base` and HEAD, including both sides of renames. */
+const filesChangedSince = async (dir, base) => paths(dir, "diff", "--name-only", "--no-renames", base, "HEAD");
+/** Every file in HEAD, sorted */
+const allFiles = async (dir) => paths(dir, "ls-tree", "-r", "--name-only", "HEAD");
+/** Whether the clone in `dir` is shallow */
+const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], { cwd: dir })).trim() === "true";
 // affected/planner.ts
 /**
 * The affected planner: which projects a change affects, as a job matrix

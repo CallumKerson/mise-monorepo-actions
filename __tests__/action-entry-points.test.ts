@@ -192,3 +192,50 @@ describe('committed action entry points', () => {
     })
   })
 })
+
+describe('repository CI', () => {
+  const all = ['affected', 'release', 'shared']
+
+  it.each([
+    { file: 'affected/git.ts', projects: ['affected'] },
+    { file: 'release/working-tree.ts', projects: ['release'] },
+    { file: 'shared/git.ts', projects: all },
+    { file: 'shared/__tests__/mise-version.test.ts', projects: all },
+    { file: '__fixtures__/core.ts', projects: all },
+    { file: 'tsconfig.json', projects: all },
+    { file: 'README.md', projects: [] },
+    { file: 'dist/affected.js', projects: [] }
+  ])('plans jobs for $file', async ({ file, projects }) => {
+    expect.hasAssertions()
+
+    const configs = [
+      '.config/mise.toml',
+      '.config/mise.ci.toml',
+      'affected/.config/mise.toml',
+      'release/.config/mise.toml',
+      'shared/.config/mise.toml',
+      'package.json',
+      'pnpm-workspace.yaml'
+    ]
+    const files = await Promise.all(
+      configs.map(async (name) => {
+        const filePath = path.resolve(import.meta.dirname, '..', name)
+        return [name, await readFile(filePath, 'utf8')] as const
+      })
+    )
+    const repo = await createMonorepo(Object.fromEntries(files))
+    const base = await repo.git('rev-parse', 'HEAD')
+    await repo.commit({ [file]: 'change' })
+    vi.stubEnv('MISE_ENV', 'ci')
+
+    const plan = await runEntry('affected', repo.dir, { base, tasks: 'verify' })
+
+    expect(plan('any')).toBe(String(projects.length > 0))
+    expect(JSON.parse(plan('matrix'))).toMatchObject({
+      include: projects.map((project) => ({
+        project,
+        tasks: `//${project}:verify`
+      }))
+    })
+  })
+})

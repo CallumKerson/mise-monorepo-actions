@@ -124,7 +124,11 @@ const createMonorepo = async (files: Files): Promise<Monorepo> => {
     .filter((file) => path.basename(file) === 'mise.toml')
     .map((file) => path.dirname(file))
     .filter((folder) => folder !== '.')
-  await commit({ 'mise.toml': rootConfig(folders), ...files }, 'chore: start')
+  const initial =
+    '.config/mise.toml' in files
+      ? files
+      : { 'mise.toml': rootConfig(folders), ...files }
+  await commit(initial, 'chore: start')
 
   return { commit, dir, event, git }
 }

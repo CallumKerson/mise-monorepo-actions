@@ -1,1 +1,4 @@
 # Code shared by the affected and release packages
+
+[tasks]
+verify = { extends = "package-tests", env = { SUITE = "shared" } }

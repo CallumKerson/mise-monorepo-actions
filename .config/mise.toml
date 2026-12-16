@@ -73,16 +73,16 @@ run = "pnpm exec vitest run --config .config/vitest.config.ts"
 description = "Bundles every action into dist/"
 run = "pnpm exec tsdown"
 
-[tasks."test:shared"]
+[tasks."test:root"]
 depends = ["typecheck"]
-run = "pnpm exec vitest run --config .config/vitest.config.ts __tests__/*.test.ts"
+run = "pnpm exec vitest run --config .config/vitest.config.ts --project root"
 
 [tasks."test:affected"]
-depends = ["test:shared"]
+depends = ["test:root"]
 run = 'mise -E ci run --affected --affected-base "${TEST_BASE:-origin/main}" verify'
 
 [task_templates.package-tests]
-run = 'suite=${PWD##*/} && cd .. && pnpm exec vitest run --config .config/vitest.config.ts "$suite/__tests__/"'
+run = 'cd .. && pnpm exec vitest run --config .config/vitest.config.ts --project "$SUITE"'
 
 # These local templates avoid requiring a release tag for the first release.
 # Both release projects are one directory below the repository root.

@@ -1,8 +1,79 @@
 import { _ as SkipReleaseError, a as findPendingRelease, m as readPackages, n as openReleasePullRequest, o as isInMergeQueue, r as updateReleasePullRequest, s as openPullRequest, t as holdsRelease, v as connect, y as releaseBaseHead } from "./release-pull-requests-c018d579.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-06e9d2be.js";
-import { a as isClean, c as workingTreeChanges, n as commitOf } from "./git-72aaa437.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-8827c92f.js";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import path from "node:path";
+import { n as paths, t as commitOf } from "./git-72aaa437.js";
 import { t as checkMise } from "./mise-a9397445.js";
+// release/working-tree.ts
+/** Check the index and working tree even if git normally hides untracked files */
+const isClean = async (dir) => (await paths(dir, "status", "--porcelain", "--untracked-files=normal")).length === 0;
+/** The mode in HEAD and the resulting mode for each changed tracked path. */
+const trackedChanges = async (dir) => {
+	const entries = (await paths(dir, "-c", "core.filemode=true", "diff", "--raw", "--no-ext-diff", "--no-renames", "HEAD")).values();
+	const changes = /* @__PURE__ */ new Map();
+	for (const header of entries) {
+		const file = entries.next();
+		const [before, after] = header.slice(1).split(" ");
+		if (file.done === true || !before || !after) throw new Error("Git returned an incomplete working tree change");
+		changes.set(file.value, {
+			after,
+			before
+		});
+	}
+	return changes;
+};
+const absentMode = "000000";
+const normalFileMode = "100644";
+const submoduleMode = "160000";
+const executableBits = 73;
+const changedPath = async (fullPath) => lstat(fullPath).catch((error) => {
+	const { code } = error;
+	if (code === "ENOENT" || code === "ENOTDIR") return null;
+	throw error;
+});
+const unsupportedChange = (file, reason) => {
+	throw new Error(`Cannot commit release change to ${file}: ${reason}. The signed commit API only accepts regular, non-executable file contents.`);
+};
+const executable = (mode) => (mode & executableBits) !== 0;
+const unsupportedReason = async (fullPath, stat, change) => {
+	if (stat.isSymbolicLink() || await realpath(fullPath) !== fullPath) return "symbolic links are unsupported";
+	if (!stat.isFile() || change?.after === submoduleMode) return "the path is not a regular file";
+	if (executable(stat.mode) || change && ![absentMode, normalFileMode].includes(change.before)) return "the file mode cannot be preserved";
+	return null;
+};
+const readChangedFile = async (dir, file, change) => {
+	const fullPath = path.join(dir, file);
+	const stat = await changedPath(fullPath);
+	if (stat === null || stat.isDirectory() && change?.after === absentMode) return null;
+	const reason = await unsupportedReason(fullPath, stat, change);
+	if (reason !== null) return unsupportedChange(file, reason);
+	return readFile(fullPath);
+};
+/**
+* The files in `dir`'s working tree that differ from HEAD, staged or not,
+* plus untracked files git doesn't ignore, sorted by path. A rename is a
+* deletion and an addition. Reject modes the signed commit API can't write.
+*/
+const workingTreeChanges = async (dir) => {
+	const [changed, untracked, root] = await Promise.all([
+		trackedChanges(dir),
+		paths(dir, "ls-files", "--others", "--exclude-standard", "--full-name"),
+		realpath(dir)
+	]);
+	const files = [.../* @__PURE__ */ new Set([...changed.keys(), ...untracked])].toSorted();
+	const read = await Promise.all(files.map(async (file) => ({
+		contents: await readChangedFile(root, file, changed.get(file)),
+		path: file
+	})));
+	return {
+		additions: read.flatMap(({ contents, path: file }) => contents === null ? [] : [{
+			contents,
+			path: file
+		}]),
+		deletions: read.filter(({ contents }) => contents === null).map((file) => file.path)
+	};
+};
 // release/prepare/main.ts
 /**
 * The release/prepare action: opens or updates one package's release pull

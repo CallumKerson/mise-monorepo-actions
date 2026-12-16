@@ -19,7 +19,6 @@ jobs:
     outputs:
       any: ${{ steps.plan.outputs.any }}
       matrix: ${{ steps.plan.outputs.matrix }}
-      base: ${{ steps.plan.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -52,11 +51,11 @@ jobs:
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
           install_args: node pnpm
-      - run: mise run "$TASK"
-        env:
-          TASK: ${{ matrix.tasks }}
+      - uses: ./.github/actions/test
+        with:
+          task: ${{ matrix.tasks }}
 
-  shared:
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -69,64 +68,23 @@ jobs:
         uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
           auto_update: true
-      - run: mise --version
       # Includes the dist check, which fails when dist/ isn't a fresh build
       - run: mise run check-all
-      - run: mise run test:shared
-
-  minimum-mise:
-    needs: plan
-    name: test (minimum mise)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: ./.github/actions/test
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Read the minimum version from the action
-        id: minimum
-        run: |
-          version=$(awk -F "'" '/^const minimumMiseVersion = / { print $2 }' shared/mise.ts)
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a single minimumMiseVersion in shared/mise.ts" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Install the minimum mise and test tools
-        uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
-        with:
-          version: ${{ steps.minimum.outputs.version }}
-          install_args: node pnpm
-      - name: Check and report the installed version
-        env:
-          EXPECTED_MISE: ${{ steps.minimum.outputs.version }}
-        run: |
-          version=$(mise --version)
-          echo "$version"
-          if [[ "${version%% *}" != "$EXPECTED_MISE" ]]; then
-            echo "Expected mise $EXPECTED_MISE" >&2
-            exit 1
-          fi
-      - if: needs.plan.outputs.base == ''
-        run: mise run test
-      - if: needs.plan.outputs.base != ''
-        run: mise run test:affected
-        env:
-          TEST_BASE: ${{ needs.plan.outputs.base }}
+          task: //:test:root
 
   ci:
     name: ci
     if: always()
-    needs: [plan, shared, test, minimum-mise]
+    needs: [plan, lint, test]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require every planned check
         env:
           PASSED: >-
-            ${{ needs.plan.result == 'success' && needs.shared.result == 'success'
-            && needs.minimum-mise.result == 'success'
+            ${{ needs.plan.result == 'success' && needs.lint.result == 'success'
             && ((needs.plan.outputs.any == 'true' && needs.test.result == 'success')
             || (needs.plan.outputs.any == 'false' && needs.test.result == 'skipped')) }}
         run: test "$PASSED" = true

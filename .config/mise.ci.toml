@@ -1,4 +1,4 @@
-# Root tooling and fixtures affect both suites. Keep this edge out of release
+# Root tooling and fixtures affect all three projects. Keep this edge out of release
 # discovery, where a dependency on "." would include the entire repository.
 [monorepo.projects."custom:shared"]
 root = "shared"

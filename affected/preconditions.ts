@@ -3,7 +3,7 @@
  * mise on PATH and a checkout with full history
  */
 import { checkMise } from '../shared/mise.js'
-import { isShallow } from '../shared/git.js'
+import { isShallow } from './git.js'
 
 /** Fails with a message naming the fix when the workflow lacks either */
 const checkPreconditions = async (dir: string): Promise<void> => {

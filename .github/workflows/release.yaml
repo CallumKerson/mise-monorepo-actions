@@ -16,13 +16,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  plan:
+  draft:
     if: github.ref == 'refs/heads/main' && vars.RELEASE_APP_CLIENT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       drafts: ${{ steps.draft.outputs.releases }}
-      proposals: ${{ steps.plan.outputs.releases }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -42,10 +41,28 @@ jobs:
         uses: ./release/draft
         with:
           token: ${{ steps.app-token.outputs.token }}
-      # Draft creates tags through the API. Give git-cliff those tags before
-      # asking what comes after them on this checkout.
-      - name: Fetch release tags
-        run: git fetch --tags --no-recurse-submodules origin
+
+  plan:
+    needs: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      proposals: ${{ steps.plan.outputs.releases }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          install: false
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
       - id: plan
         uses: ./release/plan
         with:
@@ -83,14 +100,14 @@ jobs:
           paths-format: json
 
   publish:
-    needs: plan
-    if: needs.plan.outputs.drafts != '[]'
+    needs: draft
+    if: needs.draft.outputs.drafts != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.drafts) }}
+        include: ${{ fromJSON(needs.draft.outputs.drafts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

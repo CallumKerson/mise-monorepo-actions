@@ -12,14 +12,17 @@ The two packages share `shared/`, the root Node toolchain and one committed
 its tests. Run `mise run build` after changing the action code.
 
 Run `mise run test:affected` to compare with `origin/main`, or `mise run test`
-for the full suite. To run one package, use `mise run //affected:verify` or
-`mise run //release:verify`.
+for the full suite. Run one project with `mise run //affected:verify`,
+`mise run //release:verify` or `mise run //shared:verify`. Use
+`mise run test:root` for type checking and cross-package tests.
 
-CI uses `./affected` to plan one job per affected package on pull requests
-and both jobs on main. Shared code, fixtures and toolchain changes select
-both packages. Type checking, cross-package tests and the bundle freshness
-check always run. Use `ci` as the required check. It accepts a skipped
-matrix only when the planner explicitly selected no packages.
+CI uses `./affected` to plan one job per affected project on pull requests
+and all three jobs on main. A package change selects just that package.
+Changes to the shared library, fixtures or toolchain select the library
+and both consumers. Each job tests its project with current and minimum
+mise. The lint job always checks bundle freshness, types and cross-package
+behaviour. Use `ci` as the required check. It accepts a skipped matrix only
+when the planner explicitly selected no projects.
 
 ## Setup
 
@@ -377,8 +380,9 @@ permissions. Set `RELEASE_APP_CLIENT_ID` as an Actions variable and
 `RELEASE_APP_PRIVATE_KEY` as an Actions secret. The Release workflow runs on
 pushes to `main` once the variable is present. It can also be started from
 `main` with the Run workflow button. It drafts merged release pull requests,
-fetches their tags before planning, prepares the proposals in a matrix and
-publishes the drafts. This repo ships its action bundles in Git and needs no
+then publishes the drafts in parallel with planning the next proposals.
+Planning uses a fresh checkout with the new tags. Each proposal gets its own
+preparation job. This repo ships its action bundles in Git and needs no
 release asset build.
 
 ## Publishing releases

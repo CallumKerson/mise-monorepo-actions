@@ -11,7 +11,7 @@ import {
   releaseTitle,
   statusOf
 } from './client.js'
-import type { FileChanges } from '../../shared/git.js'
+import type { FileChanges } from '../working-tree.js'
 import type { Package } from '../packages.js'
 import { createHash } from 'node:crypto'
 

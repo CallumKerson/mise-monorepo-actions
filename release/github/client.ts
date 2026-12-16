@@ -1,5 +1,5 @@
 import { type Repository, currentRepository } from '../repository.js'
-import type { FileChanges } from '../../shared/git.js'
+import type { FileChanges } from '../working-tree.js'
 import type { Package } from '../packages.js'
 import { getOctokit } from '@actions/github'
 

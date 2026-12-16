@@ -1,6 +1,6 @@
 # The affected package: the affected action and its source
 
 [tasks]
-verify = { extends = "package-tests" }
+verify = { extends = "package-tests", env = { SUITE = "affected" } }
 next-version = { extends = "self-next-version" }
 prepare-release = { extends = "self-prepare-release" }

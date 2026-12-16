@@ -3,7 +3,7 @@
  */
 import { type Workspace, splitTaskName } from '../shared/workspace.js'
 import { capture } from '../shared/exec.js'
-import { fullRunRevisions } from '../shared/git.js'
+import { fullRunRevisions } from './git.js'
 
 interface MatrixEntry {
   /** The folder its tasks run in, a project's or not */

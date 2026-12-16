@@ -2,17 +2,20 @@
  * Every action that runs mise checks, before anything else, that mise is on
  * PATH and new enough
  */
-import { action, setUpAction } from '../__fixtures__/core.js'
-import { createMonorepo, tasks } from '../__fixtures__/monorepo.js'
+import { action, setUpAction } from '../../__fixtures__/core.js'
+import { createMonorepo, tasks } from '../../__fixtures__/monorepo.js'
 import { describe, expect, it, vi } from 'vitest'
-import { fakeMise, hideMise } from '../__fixtures__/mise.js'
-import { run as affected } from '../affected/main.js'
-import { createGitHub } from '../__fixtures__/github.js'
-import { run as draft } from '../release/draft/main.js'
-import { run as plan } from '../release/plan/main.js'
-import { run as prepare } from '../release/prepare/main.js'
+import { fakeMise, hideMise } from '../../__fixtures__/mise.js'
+import { run as affected } from '../../affected/main.js'
+import { createGitHub } from '../../__fixtures__/github.js'
+import { run as draft } from '../../release/draft/main.js'
+import { run as plan } from '../../release/plan/main.js'
+import { run as prepare } from '../../release/prepare/main.js'
 
-vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
+vi.mock(
+  import('@actions/core'),
+  async () => import('../../__fixtures__/core.js')
+)
 
 // Each test builds a monorepo and may run real git and mise
 vi.setConfig({ testTimeout: 30_000 })

@@ -29,11 +29,13 @@ build, so don't edit `dist/` by hand. `mise run build` rebuilds it.
 
 Run `mise run test:affected` for a local PR check against `origin/main`.
 The CI environment adds a dependency from shared code to the root so
-toolchain changes select both packages. Keep that edge out of the release
-environment because a release path of `.` matches the whole repository.
+toolchain changes select the library and both packages. Keep that edge out of
+the release environment because a release path of `.` matches the whole
+repository.
 
-Package tests live in each package's `__tests__/` and the root `__tests__/`
-holds cross-package checks. Tests drive each action's `run()`, asserting only
+Each project has a `verify` task. The shared library owns the mise version
+tests in `shared/__tests__/`. Root `__tests__/` holds the committed entry
+point and CI selection tests. Tests drive each action's `run()`, asserting only
 on its outputs, job summary, logs, the files it changed and the fake GitHub
 repository's state. Tests for `affected` can run each job in the returned
 matrix with real mise to check which gate tasks run and how often.
