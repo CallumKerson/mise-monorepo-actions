@@ -5,18 +5,38 @@
 import type { Workspace } from '../src/workspace.js'
 
 /**
+ * The IDs of the projects with `gateTask` and of every project they depend on,
+ * directly or not: those their gate tasks check
+ */
+const checkedProjects = (
+  workspace: Workspace,
+  gateTask: string
+): Set<string> => {
+  const byId = new Map(
+    workspace.projects.map((project) => [project.id, project])
+  )
+  const checked = new Set<string>()
+  const pending = workspace.projects
+    .filter((project) => project.tasks.includes(gateTask))
+    .map((project) => project.id)
+  while (pending.length > 0) {
+    const id = pending.pop() ?? ''
+    if (!checked.has(id)) {
+      checked.add(id)
+      pending.push(...(byId.get(id)?.dependencies ?? []))
+    }
+  }
+  return checked
+}
+
+/**
  * Fails naming each project with no `gateTask`, other than `custom:` projects
- * and projects another project depends on, which their dependents check
+ * and projects a project with it depends on, which that project checks
  */
 const checkCoverage = (workspace: Workspace, gateTask: string): void => {
-  const dependedOn = new Set(
-    workspace.projects.flatMap((project) => project.dependencies)
-  )
+  const checked = checkedProjects(workspace, gateTask)
   const untested = workspace.projects.filter(
-    (project) =>
-      !project.tasks.includes(gateTask) &&
-      !project.id.startsWith('custom:') &&
-      !dependedOn.has(project.id)
+    (project) => !checked.has(project.id) && !project.id.startsWith('custom:')
   )
   if (untested.length > 0) {
     const names = untested

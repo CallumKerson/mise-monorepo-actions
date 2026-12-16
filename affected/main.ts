@@ -1,8 +1,9 @@
 /**
  * The affected action: plans CI with one matrix job per affected project
  */
-import { type Plan, planRun } from './planner.js'
+import { type Plan, type TaskSelection, planRun } from './planner.js'
 import { type Range, chooseRange } from './range.js'
+import { type Workspace, readWorkspace } from '../src/workspace.js'
 import {
   getBooleanInput,
   getInput,
@@ -12,16 +13,16 @@ import {
 } from '@actions/core'
 import { checkCoverage } from './coverage.js'
 import { checkPreconditions } from './preconditions.js'
-import { readWorkspace } from '../src/workspace.js'
 import { writeSummary } from './summary.js'
 
 /**
- * The `tasks` input's task names, gate task first, each once; `test` when the
- * input is blank
+ * The `tasks` input's task names, each once: the first is the gate task, `test`
+ * when the input is blank
  */
-const readTaskNames = (): string[] => {
+const readTasks = (): TaskSelection => {
   const names = getInput('tasks').trim().split(/\s+/u).filter(Boolean)
-  return names.length > 0 ? [...new Set(names)] : ['test']
+  const [gate = 'test', ...extras] = [...new Set(names)]
+  return { extras, gate }
 }
 
 /** What the run compares, and why */
@@ -38,22 +39,35 @@ const setOutputs = (range: Range, { matrix }: Plan): void => {
   setOutput('changed-files', range.changedFiles)
 }
 
+/**
+ * Reads the monorepo at `dir`, failing when a project has no `gateTask`
+ * unless require-task is false
+ */
+const readCheckedWorkspace = async (
+  dir: string,
+  gateTask: string
+): Promise<Workspace> => {
+  const workspace = await readWorkspace(dir)
+  if (getBooleanInput('require-task')) {
+    checkCoverage(workspace, gateTask)
+  }
+  return workspace
+}
+
 /** Plans the run for the monorepo at `dir` and sets the outputs */
 const planAndOutput = async (dir: string): Promise<void> => {
-  const taskNames = readTaskNames()
+  const tasks = readTasks()
   await checkPreconditions(dir)
   const range = await chooseRange(dir, {
     base: getInput('base'),
     full: getBooleanInput('full')
   })
-  info(describeRange(range))
-  const workspace = await readWorkspace(dir)
-  if (getBooleanInput('require-task')) {
-    checkCoverage(workspace, taskNames[0] ?? '')
-  }
-  const result = await planRun(workspace, taskNames, range.base)
+  const rangeText = describeRange(range)
+  info(rangeText)
+  const workspace = await readCheckedWorkspace(dir, tasks.gate)
+  const result = await planRun(workspace, tasks, range.base)
   setOutputs(range, result)
-  await writeSummary(describeRange(range), result.projects, range.base === '')
+  await writeSummary(rangeText, result, range.base === '')
 }
 
 const run = async (): Promise<void> => {

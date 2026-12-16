@@ -189,8 +189,24 @@ describe('affected', () => {
       expect(action().failure).toBeUndefined()
       expect(selected()).toStrictEqual([
         { project: 'apps/cli', tasks: '//apps/cli:test' },
-        { project: 'apps/group', tasks: '//apps/group:test' },
-        { project: 'apps/web', tasks: '//apps/web:artefacts' }
+        { project: 'apps/group', tasks: '//apps/group:test' }
+      ])
+    })
+
+    it('gives no entry to a folder whose gate task is not selected', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('artefacts')
+      })
+      await setUpAction('affected', { full: 'true', tasks: 'test artefacts' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(selected()).toStrictEqual([
+        { project: 'apps/cli', tasks: '//apps/cli:test' }
       ])
     })
 
@@ -218,6 +234,38 @@ describe('affected', () => {
             project: 'apps/shop/web',
             'project-key': 'apps:shop:web',
             tasks: '//apps/shop/web:test'
+          }
+        ]
+      })
+    })
+
+    it('joins the ecosystems of the projects its tasks run in', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        ...pnpmMonorepo(
+          { 'apps/web': [] },
+          {
+            'apps/web/mise.toml':
+              '[tasks.test]\ndepends = ["//tools:build"]\nrun = "echo test"\n',
+            'tools/mise.toml': tasks('build')
+          }
+        ),
+        'mise.toml':
+          'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/web", "tools"]\n\n[monorepo.projects."custom:tools"]\nroot = "tools"\n\n[settings]\nexperimental = true\n'
+      })
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(matrix()).toStrictEqual({
+        include: [
+          {
+            ecosystems: 'custom-node',
+            project: 'apps/web',
+            'project-key': 'apps:web',
+            tasks: '//apps/web:test'
           }
         ]
       })
@@ -258,9 +306,9 @@ describe('affected', () => {
 
       await run()
 
-      expect(matrix()).toStrictEqual({
-        include: [{ project: 'apps/web', tasks: '//apps/web:ci' }]
-      })
+      expect(selected()).toStrictEqual([
+        { project: 'apps/web', tasks: '//apps/web:ci' }
+      ])
     })
 
     it('uses test as the gate task when tasks is blank', async () => {
@@ -271,9 +319,9 @@ describe('affected', () => {
 
       await run()
 
-      expect(matrix()).toStrictEqual({
-        include: [{ project: 'apps/web', tasks: '//apps/web:test' }]
-      })
+      expect(selected()).toStrictEqual([
+        { project: 'apps/web', tasks: '//apps/web:test' }
+      ])
     })
 
     it('has nothing to run when no project defines the gate task', async () => {
@@ -370,6 +418,43 @@ describe('affected', () => {
       ])
     })
 
+    it('checks a project only projects without the gate task depend on', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo(
+        pnpmMonorepo(
+          { 'apps/cli': [], 'apps/web': ['util'], 'libs/util': [] },
+          {
+            'apps/cli/mise.toml': tasks('test'),
+            'apps/web/mise.toml': tasks('lint')
+          }
+        )
+      )
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'These projects have no test task, so CI would never check them: node:util (libs/util), node:web (apps/web). Give each one a test task, or set require-task: false'
+      )
+    })
+
+    it('exempts a project a tested project depends on through another', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo(
+        pnpmMonorepo(
+          { 'apps/web': ['ui'], 'libs/ui': ['util'], 'libs/util': [] },
+          { 'apps/web/mise.toml': tasks('test') }
+        )
+      )
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+    })
+
     it('exempts custom projects', async () => {
       expect.hasAssertions()
 
@@ -431,6 +516,59 @@ describe('affected', () => {
           }
         ]
       })
+    })
+  })
+
+  describe('plans a gate task only folders that are no project define', () => {
+    it('gives the folder an entry', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        'apps/web/mise.toml': tasks('build'),
+        'mise.toml':
+          'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/web", "tools"]\n\n[monorepo.projects."custom:apps/web"]\nroot = "apps/web"\n\n[settings]\nexperimental = true\n',
+        'tools/mise.toml': tasks('test')
+      })
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(selected()).toStrictEqual([
+        { project: 'tools', tasks: '//tools:test' }
+      ])
+    })
+
+    it('lists the folder and why in the job summary', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/web/mise.toml': tasks('test'),
+        'mise.toml':
+          'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/web", "tools"]\n\n[monorepo.projects."custom:apps/web"]\nroot = "apps/web"\n\n[settings]\nexperimental = true\n',
+        'tools/mise.toml': tasks('test')
+      })
+      const start = await pullRequest(repo)
+      await repo.commit({ 'tools/run.sh': 'echo\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(selected()).toStrictEqual([
+        { project: 'apps/web', tasks: '//apps/web:test' },
+        { project: 'tools', tasks: '//tools:test' }
+      ])
+      await expect(summaryText()).resolves.toBe(
+        [
+          '## Affected projects',
+          '',
+          `Comparing with ${start}, the merge base with origin/main.`,
+          '',
+          '- `apps/web` (`custom:apps/web`): `tools/run.sh` affects every project',
+          '- `tools` (no project): changed `tools/run.sh`, `tools/run.sh` affects every project',
+          ''
+        ].join('\n')
+      )
     })
   })
 
@@ -550,8 +688,7 @@ describe('affected', () => {
         'apps/cli/mise.toml': tasks('test'),
         'apps/web/mise.toml': tasks('test')
       })
-      const start = await pullRequest(repo)
-      await repo.git('update-ref', 'refs/remotes/origin/main', start)
+      await pullRequest(repo)
       await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
       await setUpAction('affected', { full: 'true' })
 
@@ -573,7 +710,6 @@ describe('affected', () => {
         'apps/web/mise.toml': tasks('test')
       })
       const start = await pullRequest(repo)
-      await repo.git('update-ref', 'refs/remotes/origin/main', start)
       await repo.event('pull_request', {})
       vi.stubEnv('GITHUB_BASE_REF', 'main')
       await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
@@ -581,9 +717,9 @@ describe('affected', () => {
 
       await run()
 
-      expect(matrix()).toStrictEqual({
-        include: [{ project: 'apps/web', tasks: '//apps/web:test' }]
-      })
+      expect(selected()).toStrictEqual([
+        { project: 'apps/web', tasks: '//apps/web:test' }
+      ])
       expect(action().outputs.base).toBe(start)
     })
 
@@ -625,12 +761,10 @@ describe('affected', () => {
 
     await run()
 
-    expect(matrix()).toStrictEqual({
-      include: [
-        { project: 'apps/cli', tasks: '//apps/cli:test' },
-        { project: 'apps/web', tasks: '//apps/web:test' }
-      ]
-    })
+    expect(selected()).toStrictEqual([
+      { project: 'apps/cli', tasks: '//apps/cli:test' },
+      { project: 'apps/web', tasks: '//apps/web:test' }
+    ])
     expect(action().outputs.base).toBe('')
     expect(logged('info')).toContain(
       'Full run: every project counts as changed, as a pull_request_target event is a full run'
@@ -676,12 +810,10 @@ describe('affected', () => {
 
       await run()
 
-      expect(matrix()).toStrictEqual({
-        include: [
-          { project: 'apps/cli', tasks: '//apps/cli:test' },
-          { project: 'apps/web', tasks: '//apps/web:test' }
-        ]
-      })
+      expect(selected()).toStrictEqual([
+        { project: 'apps/cli', tasks: '//apps/cli:test' },
+        { project: 'apps/web', tasks: '//apps/web:test' }
+      ])
       expect(action().outputs.base).toBe('')
     })
 

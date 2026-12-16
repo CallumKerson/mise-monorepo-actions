@@ -16,7 +16,7 @@ interface Project {
 }
 
 /** A task in a folder that mise loads config from but that is no project */
-interface StrayTask {
+interface ProjectlessTask {
   /** The folder, relative to the monorepo's root; `.` for the root */
   folder: string
   /** The task's short name, such as `test` */
@@ -31,7 +31,7 @@ interface Workspace {
    * Tasks that belong to no project. `--affected` selects them when their
    * folder changes, as tasks owned by no project
    */
-  strayTasks: StrayTask[]
+  projectlessTasks: ProjectlessTask[]
 }
 
 interface GraphJson {
@@ -77,11 +77,11 @@ const readWorkspace = async (dir: string): Promise<Workspace> => {
     tasks: (tasksByFolder.get(project.root) ?? []).map((task) => task.task)
   }))
   const roots = new Set(projects.map((project) => project.root))
-  const strayTasks = [...tasksByFolder]
+  const projectlessTasks = [...tasksByFolder]
     .filter(([folder]) => !roots.has(folder))
-    .flatMap(([, stray]) => stray)
-  return { dir, projects, strayTasks }
+    .flatMap(([, projectless]) => projectless)
+  return { dir, projectlessTasks, projects }
 }
 
 export { readWorkspace, splitTaskName }
-export type { Project, StrayTask, Workspace }
+export type { Project, ProjectlessTask, Workspace }

@@ -1,7 +1,7 @@
 /**
  * The affected planner: which projects a change affects, as a job matrix
  */
-import type { Workspace } from '../src/workspace.js'
+import { type Workspace, splitTaskName } from '../src/workspace.js'
 import { capture } from '../src/exec.js'
 import { fullRunRevisions } from '../src/git.js'
 
@@ -19,19 +19,41 @@ interface MatrixEntry {
   tasks: string
 }
 
+/** Why mise counts a project or a task as affected */
+type Reason =
+  | { type: 'changed-path'; path: string }
+  | { type: 'dependent'; dependency: string }
+  /** A changed file outside every project, which affects them all */
+  | { type: 'global-path'; path: string }
+
 /** A project the changes affect, and why, as mise gives it */
 interface AffectedProject {
   id: string
   /** The project's folder */
   root: string
-  /** Such as `{type: 'changed-path', path}` or `{type: 'dependent', dependency}` */
-  reasons: Record<string, string>[]
+  reasons: Reason[]
+}
+
+/** A folder that is no project but has an entry, and why */
+interface AffectedFolder {
+  root: string
+  reasons: Reason[]
 }
 
 interface Plan {
   matrix: { include: MatrixEntry[] }
   /** The projects the changes affect, sorted by folder */
   projects: AffectedProject[]
+  /** The folders that are no project but have an entry, sorted */
+  folders: AffectedFolder[]
+}
+
+/** The task names the caller selected */
+interface TaskSelection {
+  /** Each folder's whole CI check; a folder without it gets no entry */
+  gate: string
+  /** Tasks an entry also runs when its folder defines them */
+  extras: string[]
 }
 
 interface AffectedTask {
@@ -40,6 +62,8 @@ interface AffectedTask {
   projects: string[]
   /** Every task it depends on, directly or not */
   dependencies: { name: string; projects: string[] }[]
+  /** Why a task in a folder that is no project is affected */
+  reasons?: Reason[]
 }
 
 interface AffectedJson {
@@ -47,9 +71,15 @@ interface AffectedJson {
   tasks: AffectedTask[]
 }
 
-/** The folder of a monorepo task, `//apps/web:test` -> `apps/web` */
-const taskFolder = (name: string): string =>
-  name.slice('//'.length, name.indexOf(':', '//'.length)) || '.'
+/** A monorepo task's folder and short name, `//apps/web:test` */
+const partsOf = (name: string): { folder: string; task: string } =>
+  splitTaskName(name)[0] ?? { folder: '.', task: name }
+
+/** A project ID's ecosystem, its prefix: `node:web` -> `node` */
+const ecosystemOf = (id: string): string => {
+  const colon = id.indexOf(':')
+  return colon === -1 ? id : id.slice(0, colon)
+}
 
 /** The ecosystems of the projects that run `tasks` and their dependencies */
 const ecosystemsOf = (tasks: AffectedTask[]): string =>
@@ -58,7 +88,7 @@ const ecosystemsOf = (tasks: AffectedTask[]): string =>
       tasks
         .flatMap((task) => [task, ...task.dependencies])
         .flatMap((task) => task.projects)
-        .map((id) => id.slice(0, id.indexOf(':')))
+        .map((id) => ecosystemOf(id))
     )
   ]
     .toSorted()
@@ -111,51 +141,66 @@ const withoutDependencies = (tasks: AffectedTask[]): AffectedTask[] => {
 }
 
 /**
- * One entry per project, running its selected tasks in the order `taskNames`
- * gives them
+ * The selected tasks of each folder whose gate task is among them, in the
+ * order `taskNames` gives them, sorted by folder
  */
-const groupByProject = (
+const groupByFolder = (
   tasks: AffectedTask[],
   taskNames: string[]
-): MatrixEntry[] => {
+): [string, AffectedTask[]][] => {
   const order = (task: AffectedTask): number =>
-    taskNames.indexOf(task.name.slice(task.name.indexOf(':', '//'.length) + 1))
-  return [...Map.groupBy(tasks, (task) => taskFolder(task.name))]
-    .map(([project, owned]) =>
-      entryFor(
-        project,
-        owned.toSorted((first, second) => order(first) - order(second))
-      )
-    )
-    .toSorted((first, second) => first.project.localeCompare(second.project))
+    taskNames.indexOf(partsOf(task.name).task)
+  return [...Map.groupBy(tasks, (task) => partsOf(task.name).folder)]
+    .filter(([, owned]) => owned.some((task) => order(task) === 0))
+    .map(([folder, owned]): [string, AffectedTask[]] => [
+      folder,
+      owned.toSorted((first, second) => order(first) - order(second))
+    ])
+    .toSorted(([first], [second]) => first.localeCompare(second))
 }
 
+/** The folders that are no project among `groups`, with their tasks' reasons */
+const foldersOf = (groups: [string, AffectedTask[]][]): AffectedFolder[] =>
+  groups
+    .filter(([, owned]) => owned.every((task) => task.projects.length === 0))
+    .map(([root, owned]) => ({
+      reasons: [
+        ...new Map(
+          owned
+            .flatMap((task) => task.reasons ?? [])
+            .map((reason) => [JSON.stringify(reason), reason])
+        ).values()
+      ],
+      root
+    }))
+
 /**
- * Plans a run of the gate task, the first of `taskNames`, over every folder
- * that defines it, project or not, and that the changes since `base` affect,
- * or every one on a full run, when `base` is empty. Each entry also runs the
- * other tasks its folder defines.
+ * Plans a run of the gate task over every folder that defines it, project or
+ * not, and that the changes since `base` affect, or every one on a full run,
+ * when `base` is empty. Each entry also runs the extra tasks its folder
+ * defines.
  */
 const planRun = async (
   workspace: Workspace,
-  taskNames: string[],
+  { gate, extras }: TaskSelection,
   base: string
 ): Promise<Plan> => {
   const defined = new Set([
     ...workspace.projects.flatMap((project) => project.tasks),
-    ...workspace.strayTasks.map((stray) => stray.task)
+    ...workspace.projectlessTasks.map((projectless) => projectless.task)
   ])
-  const [gateTask = ''] = taskNames
-  if (!defined.has(gateTask)) {
-    return { matrix: { include: [] }, projects: [] }
+  if (!defined.has(gate)) {
+    return { folders: [], matrix: { include: [] }, projects: [] }
   }
-  const selectable = taskNames.filter((name) => defined.has(name))
+  const selectable = [gate, ...extras].filter((name) => defined.has(name))
   const revisions =
     base === '' ? await fullRunRevisions(workspace.dir) : { base, head: 'HEAD' }
   const affected = await affectedTasks(workspace.dir, revisions, selectable)
+  const groups = groupByFolder(withoutDependencies(affected.tasks), selectable)
   return {
+    folders: foldersOf(groups),
     matrix: {
-      include: groupByProject(withoutDependencies(affected.tasks), selectable)
+      include: groups.map(([folder, owned]) => entryFor(folder, owned))
     },
     projects: affected.projects.toSorted((first, second) =>
       first.root.localeCompare(second.root)
@@ -164,4 +209,11 @@ const planRun = async (
 }
 
 export { planRun }
-export type { AffectedProject, MatrixEntry, Plan }
+export type {
+  AffectedFolder,
+  AffectedProject,
+  MatrixEntry,
+  Plan,
+  Reason,
+  TaskSelection
+}
