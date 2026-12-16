@@ -4,13 +4,22 @@ import "hk:/Builtins.pkl"
 min_hk_version = "2.12.0"
 
 // mise verifies its lockfile and sidecar locks by digest, so formatting them
-// breaks `mise install --locked`. pnpm writes pnpm-lock.yaml.
-exclude = List(".config/mise.lock", ".config/mise/locks", "pnpm-lock.yaml")
+// breaks `mise install --locked`. pnpm writes pnpm-lock.yaml, and the dist step
+// owns dist/.
+exclude = List(".config/mise.lock", ".config/mise/locks", "dist", "pnpm-lock.yaml")
 
 // Shared by the implicit `check`, `fix`, and `pre-commit` hooks
 steps {
   ["check_merge_conflict"] = Builtins.check_merge_conflict
   ["detect_private_key"] = Builtins.detect_private_key
+  // Rebuilds dist/ from the source. It has no glob, so it runs on every commit
+  // and catches a hand edit to dist/ too.
+  ["dist"] {
+    check = ".config/hk/dist.sh check"
+    fix = ".config/hk/dist.sh fix"
+    // Runs alone, as it rewrites the whole of dist/
+    exclusive = true
+  }
   ["fix_smart_quotes"] = Builtins.fix_smart_quotes
   ["jactionlint"] = Builtins.jactionlint
   // Formats JSON with sorted keys, so edits by hand or by tools always land in
@@ -20,6 +29,8 @@ steps {
   ["oxfmt"] = (Builtins.oxfmt) {
     // Only code: jq formats JSON, and rumdl, tombi and ryl the rest
     glob = List("**/*.ts", "**/*.js")
+    // The builtin's diff check runs oxfmt without this config
+    check_diff = null
     check = "oxfmt -c .config/oxfmtrc.json --no-error-on-unmatched-pattern --check {{ files }}"
     check_list_files = "oxfmt -c .config/oxfmtrc.json --no-error-on-unmatched-pattern --list-different {{ files }}"
     fix = "oxfmt -c .config/oxfmtrc.json --no-error-on-unmatched-pattern --write {{ files }}"

@@ -1,0 +1,67 @@
+/**
+ * The Workspace: a mise monorepo's projects and their tasks, read from mise
+ * once per run
+ */
+import { capture } from './exec.js'
+
+interface Project {
+  /** The project's ID in mise, such as `custom:web` or `node:@acme/web` */
+  id: string
+  /** The project's folder, relative to the monorepo's root; `.` for the root */
+  root: string
+  /** The project's tasks' short names, such as `test` */
+  tasks: string[]
+}
+
+interface Workspace {
+  /** The monorepo's root */
+  dir: string
+  projects: Project[]
+}
+
+interface GraphJson {
+  projects: { id: string; root: string }[]
+}
+
+interface TaskJson {
+  name: string
+}
+
+/**
+ * Splits a monorepo task name, `//apps/web:test`, into its folder,
+ * `apps/web` (`.` for the root), and its short name, `test`. A folder has no
+ * `:`, so the first one ends it. A global task, outside every project, gives
+ * nothing.
+ */
+const splitTaskName = (name: string): { folder: string; task: string }[] => {
+  const match = /^\/\/(?<folder>[^:]*):(?<task>.+)$/u.exec(name)
+  if (match === null) {
+    return []
+  }
+  const { folder = '', task = '' } = match.groups ?? {}
+  return [{ folder: folder || '.', task }]
+}
+
+/** Reads the monorepo at `dir`'s project graph and task list from mise */
+const readWorkspace = async (dir: string): Promise<Workspace> => {
+  const [graphJson, tasksJson] = await Promise.all([
+    capture('mise', ['tasks', 'graph', '--json'], dir),
+    capture('mise', ['tasks', 'ls', '--all', '--json'], dir)
+  ])
+  const graph = JSON.parse(graphJson) as GraphJson
+  const tasksByFolder = Map.groupBy(
+    (JSON.parse(tasksJson) as TaskJson[]).flatMap((task) =>
+      splitTaskName(task.name)
+    ),
+    (task) => task.folder
+  )
+  const projects = graph.projects.map((project) => ({
+    id: project.id,
+    root: project.root,
+    tasks: (tasksByFolder.get(project.root) ?? []).map((task) => task.task)
+  }))
+  return { dir, projects }
+}
+
+export { readWorkspace }
+export type { Project, Workspace }
