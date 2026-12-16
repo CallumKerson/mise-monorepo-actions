@@ -103,6 +103,69 @@ const filesChangedSince = async (dir, base) => lines(dir, "-c", "core.quotePath=
 const allFiles = async (dir) => lines(dir, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD");
 /** Whether the clone in `dir` is shallow */
 const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], dir)).trim() === "true";
+// affected/planner.ts
+/** The folder of a monorepo task, `//apps/web:test` -> `apps/web` */
+const taskFolder = (name) => name.slice(2, name.indexOf(":", 2)) || ".";
+/** The ecosystems of the projects that run `tasks` and their dependencies */
+const ecosystemsOf = (tasks) => [...new Set(tasks.flatMap((task) => [task, ...task.dependencies]).flatMap((task) => task.projects).map((id) => id.slice(0, id.indexOf(":"))))].toSorted().join("-");
+/** The matrix entry that runs `tasks`, all in `project`, in one `mise run` */
+const entryFor = (project, tasks) => ({
+	ecosystems: ecosystemsOf(tasks),
+	project,
+	"project-key": project.replaceAll("/", ":"),
+	tasks: tasks.map((task) => task.name).join(" ::: ")
+});
+/**
+* Asks mise which of `taskNames` the changes between the revisions affect, in
+* one `mise run`, whose tasks are separated by `:::`
+*/
+const affectedTasks = async (dir, revisions, taskNames) => JSON.parse(await capture("mise", [
+	"run",
+	"--affected",
+	"--affected-base",
+	revisions.base,
+	"--affected-head",
+	revisions.head,
+	"--affected-json",
+	...taskNames.flatMap((name, index) => index === 0 ? [name] : [":::", name])
+], dir));
+/** The tasks no other selected task runs as a dependency */
+const withoutDependencies = (tasks) => {
+	const runByOthers = new Set(tasks.flatMap((task) => task.dependencies.map((dependency) => dependency.name)));
+	return tasks.filter((task) => !runByOthers.has(task.name));
+};
+/**
+* One entry per project, running its selected tasks in the order `taskNames`
+* gives them
+*/
+const groupByProject = (tasks, taskNames) => {
+	const order = (task) => taskNames.indexOf(task.name.slice(task.name.indexOf(":", 2) + 1));
+	return [...Map.groupBy(tasks, (task) => taskFolder(task.name))].map(([project, owned]) => entryFor(project, owned.toSorted((first, second) => order(first) - order(second)))).toSorted((first, second) => first.project.localeCompare(second.project));
+};
+/**
+* Plans a run of the gate task, the first of `taskNames`, over every project
+* that defines it and that the changes since `base` affect, or every one on a
+* full run, when `base` is empty. Each entry also runs the other tasks its
+* project defines.
+*/
+const planRun = async (workspace, taskNames, base) => {
+	const defined = new Set(workspace.projects.flatMap((project) => project.tasks));
+	const [gateTask = ""] = taskNames;
+	if (!defined.has(gateTask)) return {
+		matrix: { include: [] },
+		projects: []
+	};
+	const selectable = taskNames.filter((name) => defined.has(name));
+	const revisions = base === "" ? await fullRunRevisions(workspace.dir) : {
+		base,
+		head: "HEAD"
+	};
+	const affected = await affectedTasks(workspace.dir, revisions, selectable);
+	return {
+		matrix: { include: groupByProject(withoutDependencies(affected.tasks), selectable) },
+		projects: affected.projects.toSorted((first, second) => first.root.localeCompare(second.root))
+	};
+};
 // affected/range.ts
 /**
 * What a run compares: the base revision the event's changes are measured
@@ -16621,7 +16684,7 @@ var Summary = class {
 		return this.addRaw(element).addEOL();
 	}
 };
-new Summary();
+const summary = new Summary();
 const { chmod, copyFile, lstat, mkdir, open, readdir, rename, rm, rmdir, stat, symlink, unlink } = fs.promises;
 process.platform;
 fs.constants.O_RDONLY;
@@ -16720,6 +16783,32 @@ function error(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
+// affected/coverage.ts
+/** Fails naming each folder with a `gateTask` that is no project */
+const checkStrayTasks = (workspace, gateTask) => {
+	const folders = workspace.strayTasks.filter((stray) => stray.task === gateTask).map((stray) => stray.folder).toSorted();
+	if (folders.length > 0) throw new Error(`These folders have a ${gateTask} task but are no project, so --affected can never select it: ${folders.join(", ")}. Make each one a project, or set require-task: false`);
+};
+/**
+* Fails naming each project with no `gateTask`, other than `custom:` projects
+* and projects another project depends on, which their dependents check
+*/
+const checkProjects = (workspace, gateTask) => {
+	const dependedOn = new Set(workspace.projects.flatMap((project) => project.dependencies));
+	const untested = workspace.projects.filter((project) => !project.tasks.includes(gateTask) && !project.id.startsWith("custom:") && !dependedOn.has(project.id));
+	if (untested.length > 0) {
+		const names = untested.map((project) => `${project.id} (${project.root})`).join(", ");
+		throw new Error(`These projects have no ${gateTask} task, so CI would never check them: ${names}. Give each one a ${gateTask} task, or set require-task: false`);
+	}
+};
+/**
+* Fails when a project has no `gateTask`, unless it is exempt, or when a
+* folder that is no project has one
+*/
+const checkCoverage = (workspace, gateTask) => {
+	checkProjects(workspace, gateTask);
+	checkStrayTasks(workspace, gateTask);
+};
 // affected/preconditions.ts
 /**
 * What the action needs from the workflow before it can plan: mise on PATH and
@@ -16771,43 +16860,42 @@ const readWorkspace = async (dir) => {
 	], dir)]);
 	const graph = JSON.parse(graphJson);
 	const tasksByFolder = Map.groupBy(JSON.parse(tasksJson).flatMap((task) => splitTaskName(task.name)), (task) => task.folder);
+	const projects = graph.projects.map((project) => ({
+		dependencies: project.dependencies,
+		id: project.id,
+		root: project.root,
+		tasks: (tasksByFolder.get(project.root) ?? []).map((task) => task.task)
+	}));
+	const roots = new Set(projects.map((project) => project.root));
 	return {
 		dir,
-		projects: graph.projects.map((project) => ({
-			id: project.id,
-			root: project.root,
-			tasks: (tasksByFolder.get(project.root) ?? []).map((task) => task.task)
-		}))
+		projects,
+		strayTasks: [...tasksByFolder].filter(([folder]) => !roots.has(folder)).flatMap(([, stray]) => stray)
 	};
 };
-// affected/planner.ts
+// affected/summary.ts
+/** One of mise's reasons for a project being affected, as prose */
+const describeReason = (reason) => {
+	const { type = "", ...details } = reason;
+	switch (type) {
+		case "changed-path": return `changed \`${details.path ?? ""}\``;
+		case "dependent": return `depends on \`${details.dependency ?? ""}\``;
+		case "global-path": return `\`${details.path ?? ""}\` affects every project`;
+		default: return [type, ...Object.values(details)].join(" ");
+	}
+};
+/** A list item for `project`, with its reasons unless it is a full run */
+const describeProject = (project, full) => {
+	const name = `- \`${project.root}\` (\`${project.id}\`)`;
+	return full ? name : `${name}: ${project.reasons.map((reason) => describeReason(reason)).join(", ")}`;
+};
 /**
-* The affected planner: which projects a change affects, as a job matrix
+* Writes the job summary: what the run compares, in `rangeText`, then each
+* affected project, with its reasons unless the run is `full`
 */
-/**
-* Plans a run of `gateTask` over every project that defines it and that the
-* changes since `base` affect, or every one on a full run, when `base` is
-* empty
-*/
-const planRun = async (workspace, gateTask, base) => {
-	if (!workspace.projects.some((project) => project.tasks.includes(gateTask))) return { matrix: { include: [] } };
-	const revisions = base === "" ? await fullRunRevisions(workspace.dir) : {
-		base,
-		head: "HEAD"
-	};
-	return { matrix: { include: JSON.parse(await capture("mise", [
-		"run",
-		"--affected",
-		"--affected-base",
-		revisions.base,
-		"--affected-head",
-		revisions.head,
-		"--affected-json",
-		gateTask
-	], workspace.dir)).tasks.flatMap((task) => splitTaskName(task.name).map(({ folder }) => ({
-		project: folder,
-		tasks: task.name
-	}))).toSorted((first, second) => first.project.localeCompare(second.project)) } };
+const writeSummary = async (rangeText, projects, full) => {
+	const list = projects.length === 0 ? "No project is affected." : projects.map((project) => describeProject(project, full)).join("\n");
+	await summary.addRaw(`## Affected projects\n\n${rangeText}.\n\n${list}\n`).write();
 };
 // affected/main.ts
 /**
@@ -16821,25 +16909,29 @@ const readTaskNames = () => {
 	const names = getInput("tasks").trim().split(/\s+/u).filter(Boolean);
 	return names.length > 0 ? [...new Set(names)] : ["test"];
 };
-/** Logs what the run compares, and why */
-const describeRange = (range) => {
-	info(range.base === "" ? `Full run: every project counts as changed, as ${range.reason}` : `Comparing with ${range.base}, ${range.reason}`);
+/** What the run compares, and why */
+const describeRange = (range) => range.base === "" ? `Full run: every project counts as changed, as ${range.reason}` : `Comparing with ${range.base}, ${range.reason}`;
+/** Sets the outputs for a run that compares `range` and runs `matrix` */
+const setOutputs = (range, { matrix }) => {
+	setOutput("matrix", matrix);
+	setOutput("any", matrix.include.length > 0);
+	setOutput("base", range.base);
+	setOutput("changed-files", range.changedFiles);
 };
 /** Plans the run for the monorepo at `dir` and sets the outputs */
 const planAndOutput = async (dir) => {
-	const [gateTask = "test"] = readTaskNames();
+	const taskNames = readTaskNames();
 	await checkPreconditions(dir);
 	const range = await chooseRange(dir, {
 		base: getInput("base"),
 		full: getBooleanInput("full")
 	});
-	describeRange(range);
+	info(describeRange(range));
 	const workspace = await readWorkspace(dir);
-	const { matrix } = await planRun(workspace, gateTask, range.base);
-	setOutput("matrix", matrix);
-	setOutput("any", matrix.include.length > 0);
-	setOutput("base", range.base);
-	setOutput("changed-files", range.changedFiles);
+	if (getBooleanInput("require-task")) checkCoverage(workspace, taskNames[0] ?? "");
+	const result = await planRun(workspace, taskNames, range.base);
+	setOutputs(range, result);
+	await writeSummary(describeRange(range), result.projects, range.base === "");
 };
 const run = async () => {
 	try {

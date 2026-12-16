@@ -6,7 +6,8 @@ inputs:
   tasks:
     description: >-
       Space-separated task names. The first is the gate task, which is each
-      project's whole CI check
+      project's whole CI check; the rest are extra tasks, which each project
+      runs only if it defines them
     required: false
     default: test
   base:
@@ -21,13 +22,24 @@ inputs:
       schedules and manual runs are always full runs
     required: false
     default: 'false'
+  require-task:
+    description: >-
+      Whether to fail when a project has no gate task, unless it is a
+      `custom:` project or another project depends on it, or when a folder
+      that is no project has one
+    required: false
+    default: 'true'
 
 outputs:
   matrix:
     description: >-
-      The job matrix, as JSON: `{"include": [{project, tasks}]}`, one entry per
-      affected project that defines the gate task, where `tasks` is what to
-      pass to one `mise run`
+      The job matrix, as JSON: `{"include": [{project, project-key,
+      ecosystems, tasks}]}`, one entry per affected project with a selected
+      task that no other selected task runs. `tasks` is the project's gate task
+      and the extra tasks it defines, joined with `:::` for one `mise run`;
+      `project-key` is the project's folder with `/` as `:`, safe as one cache
+      key segment; `ecosystems` names the ecosystems of the projects its tasks
+      run in, such as `cargo-node`
   any:
     description: Whether the matrix has any entries, `true` or `false`
   base:
