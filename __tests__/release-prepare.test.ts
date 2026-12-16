@@ -88,6 +88,62 @@ describe('release/prepare', () => {
       expect(repository.pullRequests).toStrictEqual([])
     }
 
+    it.each([
+      {
+        command: 'ln -s VERSION link',
+        diagnostic: 'link: symbolic links',
+        kind: 'a symlink'
+      },
+      {
+        command: 'ln -s missing link && git add link',
+        diagnostic: 'link: symbolic links',
+        kind: 'a dangling symlink'
+      },
+      {
+        command: 'git config core.filemode false && chmod +x VERSION',
+        diagnostic: 'VERSION: the file mode',
+        kind: 'a mode-only change'
+      },
+      {
+        command: 'touch script && chmod +x script',
+        diagnostic: 'script: the file mode',
+        kind: 'a new executable'
+      }
+    ])(
+      'refuses $kind before writing a release branch',
+      async ({ command, diagnostic }) => {
+        expect.hasAssertions()
+
+        const repo = await createMonorepo({
+          'apps/web/VERSION': '1.1.0\n',
+          'apps/web/mise.toml': [
+            '[tasks.next-version]',
+            'run = "echo 1.2.0"',
+            '[tasks.prepare-release]',
+            `run = "${command}"`,
+            ''
+          ].join('\n')
+        })
+        const github = await createGitHub()
+        github.repository.refs.set(
+          'heads/main',
+          await repo.git('rev-parse', 'HEAD')
+        )
+        await setUpAction('release/prepare', {
+          package: 'web',
+          token: 'test-token'
+        })
+
+        await run()
+
+        expect(action().failure).toContain(
+          `Cannot commit release change to apps/web/${diagnostic}`
+        )
+
+        expectNoRelease(github)
+      }
+    )
+
     it.each(['staged', 'unstaged', 'untracked'])(
       'preserves %s changes and fails before preparing a release',
       async (kind) => {

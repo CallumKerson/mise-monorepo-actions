@@ -1,6 +1,6 @@
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { p as capture } from "./core-f6e0f9fe.js";
 import path from "node:path";
-import { readFile } from "node:fs/promises";
 // src/git.ts
 /** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
@@ -77,21 +77,62 @@ const allFiles = async (dir) => paths(dir, "ls-tree", "-r", "--name-only", "HEAD
 const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], { cwd: dir })).trim() === "true";
 /** Check the index and working tree even if git normally hides untracked files */
 const isClean = async (dir) => (await paths(dir, "status", "--porcelain", "--untracked-files=normal")).length === 0;
+/** The mode in HEAD and the resulting mode for each changed tracked path. */
+const trackedChanges = async (dir) => {
+	const entries = (await paths(dir, "-c", "core.filemode=true", "diff", "--raw", "--no-ext-diff", "--no-renames", "HEAD")).values();
+	const changes = /* @__PURE__ */ new Map();
+	for (const header of entries) {
+		const file = entries.next();
+		const [before, after] = header.slice(1).split(" ");
+		if (file.done === true || !before || !after) throw new Error("Git returned an incomplete working tree change");
+		changes.set(file.value, {
+			after,
+			before
+		});
+	}
+	return changes;
+};
+const absentMode = "000000";
+const normalFileMode = "100644";
+const submoduleMode = "160000";
+const executableBits = 73;
+const changedPath = async (fullPath) => lstat(fullPath).catch((error) => {
+	const { code } = error;
+	if (code === "ENOENT" || code === "ENOTDIR") return null;
+	throw error;
+});
+const unsupportedChange = (file, reason) => {
+	throw new Error(`Cannot commit release change to ${file}: ${reason}. The signed commit API only accepts regular, non-executable file contents.`);
+};
+const executable = (mode) => (mode & executableBits) !== 0;
+const unsupportedReason = async (fullPath, stat, change) => {
+	if (stat.isSymbolicLink() || await realpath(fullPath) !== fullPath) return "symbolic links are unsupported";
+	if (!stat.isFile() || change?.after === submoduleMode) return "the path is not a regular file";
+	if (executable(stat.mode) || change && ![absentMode, normalFileMode].includes(change.before)) return "the file mode cannot be preserved";
+	return null;
+};
+const readChangedFile = async (dir, file, change) => {
+	const fullPath = path.join(dir, file);
+	const stat = await changedPath(fullPath);
+	if (stat === null || stat.isDirectory() && change?.after === absentMode) return null;
+	const reason = await unsupportedReason(fullPath, stat, change);
+	if (reason !== null) return unsupportedChange(file, reason);
+	return readFile(fullPath);
+};
 /**
 * The files in `dir`'s working tree that differ from HEAD, staged or not,
 * plus untracked files git doesn't ignore, sorted by path. A rename is a
-* deletion and an addition. Only contents count: the commit API can't set a
-* file's mode, so a symlink is committed as a file holding its target's
-* contents, and an exec bit, added or removed, is lost.
+* deletion and an addition. Reject modes the signed commit API can't write.
 */
 const workingTreeChanges = async (dir) => {
-	const [changed, untracked] = await Promise.all([paths(dir, "diff", "--name-only", "--no-renames", "HEAD"), paths(dir, "ls-files", "--others", "--exclude-standard", "--full-name")]);
-	const files = [.../* @__PURE__ */ new Set([...changed, ...untracked])].toSorted();
+	const [changed, untracked, root] = await Promise.all([
+		trackedChanges(dir),
+		paths(dir, "ls-files", "--others", "--exclude-standard", "--full-name"),
+		realpath(dir)
+	]);
+	const files = [.../* @__PURE__ */ new Set([...changed.keys(), ...untracked])].toSorted();
 	const read = await Promise.all(files.map(async (file) => ({
-		contents: await readFile(path.join(dir, file)).catch((error) => {
-			if (error.code === "ENOENT") return null;
-			throw error;
-		}),
+		contents: await readChangedFile(root, file, changed.get(file)),
 		path: file
 	})));
 	return {
