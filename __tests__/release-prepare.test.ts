@@ -50,6 +50,37 @@ const webMonorepo = async (
 }
 
 describe('release/prepare', () => {
+  it('refuses to update a release branch shared with a maintenance pull request', async () => {
+    expect.hasAssertions()
+
+    const { github } = await webMonorepo()
+    const head = 'b'.repeat(40)
+    github.repository.refs.set('heads/release/web', head)
+    github.addPullRequest({
+      base: 'maintenance',
+      head: 'release/web',
+      title: 'Backport'
+    })
+    github.addPullRequest({
+      head: 'release/web',
+      title: 'chore(release): web v1.1.1'
+    })
+    const before = structuredClone(github.repository.pullRequests)
+    await setUpAction('release/prepare', {
+      package: 'web',
+      token: 'test-token'
+    })
+
+    await run()
+
+    expect(action().failure).toContain(
+      'release/web is the head of pull request #1 into maintenance, expected main'
+    )
+    expect(github.repository.refs.get('heads/release/web')).toBe(head)
+    expect(github.repository.commits.size).toBe(0)
+    expect(github.repository.pullRequests).toStrictEqual(before)
+  })
+
   describe('working tree', () => {
     const expectNoRelease = ({ repository }: FakeGitHub): void => {
       expect([...repository.refs.keys()]).toStrictEqual(['heads/main'])
@@ -123,6 +154,35 @@ describe('release/prepare', () => {
   })
 
   describe('with no open release pull request', () => {
+    it('opens against the default branch after a maintenance merge', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      github.repository.defaultBranch = 'trunk'
+      github.repository.refs.set(
+        'heads/trunk',
+        await repo.git('rev-parse', 'HEAD')
+      )
+      github.addPullRequest(
+        {
+          base: 'maintenance',
+          head: 'release/web',
+          title: 'chore(release): web v1.1.1'
+        },
+        { merged: true }
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('created')
+      expect(github.repository.pullRequests[1]?.base).toBe('trunk')
+    })
+
     it('skips opening one when the default branch advances during preparation', async () => {
       expect.hasAssertions()
 
@@ -321,7 +381,11 @@ describe('release/prepare', () => {
   })
 
   describe('with an open release pull request', () => {
-    it.each(['push', 'default branch switch'])(
+    it.each([
+      'push',
+      'default branch switch',
+      'default branch switch with retarget'
+    ])(
       'leaves the branch and pull request untouched after a %s during preparation',
       async (change) => {
         expect.hasAssertions()
@@ -329,7 +393,7 @@ describe('release/prepare', () => {
         const { github, repo } = await webMonorepo()
         const head = 'b'.repeat(40)
         github.repository.refs.set('heads/release/web', head)
-        github.addPullRequest({
+        const open = github.addPullRequest({
           body: 'Original notes',
           head: 'release/web',
           title: 'chore(release): web v1.1.1'
@@ -341,6 +405,9 @@ describe('release/prepare', () => {
           } else {
             github.repository.defaultBranch = 'trunk'
             github.repository.refs.set('heads/trunk', checkout)
+            if (change === 'default branch switch with retarget') {
+              open.base = 'trunk'
+            }
           }
         }
         await setUpAction('release/prepare', {

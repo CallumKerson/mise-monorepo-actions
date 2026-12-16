@@ -32,6 +32,8 @@ const statusOf = (error: unknown): number =>
 interface GitHub {
   octokit: ReturnType<typeof getOctokit>
   repository: Repository
+  /** The default branch at the start of release discovery, shared by all packages */
+  releaseBase?: Promise<string>
 }
 
 interface PullRequest {
@@ -43,6 +45,10 @@ interface PullRequest {
   mergeCommitSha: string
   /** The head branch's commit, empty when the branch is gone */
   headSha: string
+}
+
+interface OpenPullRequest extends PullRequest {
+  base: string
 }
 
 /** A release pull request as `prepare-release` would have it */
@@ -114,12 +120,32 @@ const parseReleaseTitle = (pkg: Package, title: string): string => {
   return version
 }
 
-/** The package's latest merged release pull request, or null */
+/** The base branch for release pull requests across all packages */
+const defaultBranch = async ({
+  octokit,
+  repository
+}: GitHub): Promise<string> => {
+  const { data } = await octokit.rest.repos.get({
+    owner: repository.owner,
+    repo: repository.name
+  })
+  return data.default_branch
+}
+
+/** The base for release discovery, read only when there is a package */
+const releaseBase = async (github: GitHub): Promise<string> => {
+  github.releaseBase ??= defaultBranch(github)
+  return github.releaseBase
+}
+
+/** The package's latest release pull request merged into the default branch */
 const latestMergedPullRequest = async (
-  { octokit, repository }: GitHub,
+  github: GitHub,
   pkg: Package
 ): Promise<PullRequest | null> => {
+  const { octokit, repository } = github
   const closed = await octokit.paginate(octokit.rest.pulls.list, {
+    base: await releaseBase(github),
     head: `${repository.owner}:${releaseBranch(pkg)}`,
     owner: repository.owner,
     per_page: 100,
@@ -203,20 +229,37 @@ const findPendingRelease = async (
       }
 }
 
-/** The package's open release pull request, or null */
+/**
+ * The package's open release pull request, or null. Resetting its branch
+ * would also change any pull request using the same head with another base.
+ */
 const openPullRequest = async (
-  { octokit, repository }: GitHub,
-  pkg: Package
-): Promise<PullRequest | null> => {
-  const { data } = await octokit.rest.pulls.list({
-    head: `${repository.owner}:${releaseBranch(pkg)}`,
+  github: GitHub,
+  pkg: Package,
+  base: string
+): Promise<OpenPullRequest | null> => {
+  const { octokit, repository } = github
+  const branch = releaseBranch(pkg)
+  const data = await octokit.paginate(octokit.rest.pulls.list, {
+    head: `${repository.owner}:${branch}`,
     owner: repository.owner,
     repo: repository.name,
     state: 'open'
   })
+  // A change of default branch may have retargeted the release pull request.
+  const expected = data.some((open) => open.base.ref !== base)
+    ? await defaultBranch(github)
+    : base
+  const conflict = data.find((open) => open.base.ref !== expected)
+  if (conflict) {
+    throw new Error(
+      `${branch} is the head of pull request #${conflict.number} into ${conflict.base.ref}, expected ${expected}. Resolve the conflict before preparing this release.`
+    )
+  }
   return (
     data
       .map((open) => ({
+        base: open.base.ref,
         body: open.body ?? '',
         headSha: open.head.sha ?? '',
         mergeCommitSha: '',
@@ -228,19 +271,22 @@ const openPullRequest = async (
   )
 }
 
-/** The repository's default branch and its head commit */
-const defaultBranchHead = async ({
-  octokit,
-  repository
-}: GitHub): Promise<BranchHead> => {
-  const repo = { owner: repository.owner, repo: repository.name }
-  const { data } = await octokit.rest.repos.get(repo)
-  const { data: ref } = await octokit.rest.git.getRef({
-    ...repo,
-    ref: `heads/${data.default_branch}`
+/** The branch and its head commit */
+const branchHead = async (
+  github: GitHub,
+  branch: string
+): Promise<BranchHead> => {
+  const { data: ref } = await github.octokit.rest.git.getRef({
+    owner: github.repository.owner,
+    ref: `heads/${branch}`,
+    repo: github.repository.name
   })
-  return { branch: data.default_branch, sha: ref.object.sha }
+  return { branch, sha: ref.object.sha }
 }
+
+/** Prepare against the same branch used to find pending releases */
+const releaseBaseHead = async (github: GitHub): Promise<BranchHead> =>
+  branchHead(github, await releaseBase(github))
 
 /**
  * Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
@@ -450,7 +496,7 @@ const commitRelease = async (
   release: ProposedRelease
 ): Promise<{ base: BranchHead; headSha: string; title: string }> => {
   const { base } = release
-  const current = await defaultBranchHead(github)
+  const current = await branchHead(github, await defaultBranch(github))
   if (current.branch !== base.branch || current.sha !== base.sha) {
     throw new SkipReleaseError('the default branch changed during preparation')
   }
@@ -621,7 +667,6 @@ export {
   commitChanges,
   connect,
   createTag,
-  defaultBranchHead,
   draftRelease,
   findMergedRelease,
   findPendingRelease,
@@ -633,6 +678,7 @@ export {
   openReleasePullRequest,
   parseReleaseTitle,
   publishRelease,
+  releaseBaseHead,
   releaseBranch,
   releaseTitle,
   resetBranch,
@@ -642,6 +688,7 @@ export type {
   BranchHead,
   GitHub,
   MergedRelease,
+  OpenPullRequest,
   PendingRelease,
   ProposedRelease,
   PullRequest,

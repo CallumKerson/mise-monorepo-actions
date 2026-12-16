@@ -24,6 +24,42 @@ const releases = (): unknown => JSON.parse(action().outputs.releases ?? 'null')
 const sha = (character: string): string => character.repeat(40)
 
 describe('release/draft', () => {
+  it('needs no GitHub access when there are no packages', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({ 'docs/mise.toml': '' })
+    await createGitHub()
+    await setUpAction('release/draft', { token: 'unused-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(releases()).toStrictEqual([])
+  })
+
+  it('ignores a release pull request merged into a maintenance branch', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
+    const github = await createGitHub()
+    github.addPullRequest(
+      {
+        base: 'maintenance',
+        head: 'release/web',
+        title: 'chore(release): web v1.1.1'
+      },
+      { merged: true }
+    )
+    await setUpAction('release/draft', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(releases()).toStrictEqual([])
+    expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+    expect(github.repository.releases).toStrictEqual([])
+  })
+
   it('tags a merged release pull request and drafts its release', async () => {
     expect.hasAssertions()
 
@@ -244,7 +280,7 @@ describe('release/draft', () => {
     expect(github.repository.refs.get('tags/web-v1.2.0')).toBe(sha('e'))
   })
 
-  it('checks every package, and drafts only for the latest merged pull request', async () => {
+  it('checks every package and drafts only the latest merge into the default branch', async () => {
     expect.hasAssertions()
 
     await createMonorepo({
@@ -253,6 +289,7 @@ describe('release/draft', () => {
       'apps/web/mise.toml': releaseTasks
     })
     const github = await createGitHub()
+    github.repository.defaultBranch = 'trunk'
     github.addPullRequest(
       {
         head: 'release/web',
@@ -274,6 +311,15 @@ describe('release/draft', () => {
         head: 'release/web',
         mergeCommitSha: sha('3'),
         title: 'chore(release): web v1.2.0'
+      },
+      { merged: true }
+    )
+    github.addPullRequest(
+      {
+        base: 'maintenance',
+        head: 'release/web',
+        mergeCommitSha: sha('4'),
+        title: 'chore(release): web v1.1.1'
       },
       { merged: true }
     )

@@ -1,4 +1,4 @@
-import { _ as readPackages, a as draftRelease, n as connect, o as findMergedRelease, r as createTag } from "./release-pull-requests-8e377e85.js";
+import { _ as readPackages, a as findMergedRelease, i as draftRelease, n as connect, r as createTag } from "./release-pull-requests-8e377e85.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, r as info } from "./core-f6e0f9fe.js";
 import { t as checkMise } from "./mise-5dc9aaa8.js";
 // release/draft/main.ts

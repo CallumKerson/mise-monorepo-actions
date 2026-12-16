@@ -24,6 +24,12 @@ that list as a matrix: one job per package, so a failure in one doesn't stop
 the others. Run `release/draft` first, in the same workflow, so that
 `release/plan` sees the drafts it made.
 
+Only pull requests from `release/<name>` into the repository's default
+branch count towards drafts and pending releases. If an open pull request
+uses that head for a different base, `release/prepare` fails before changing
+the branch or any pull request. Close or retarget the conflicting pull
+request before retrying.
+
 `release/draft` checks every package on every run. For each package's latest
 merged release pull request, found through the API so any merge method works,
 it creates the tag `<name>-v<version>` (`v<version>` for the root package) at

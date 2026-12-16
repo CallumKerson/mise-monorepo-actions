@@ -3706,9 +3706,24 @@ const parseReleaseTitle = (pkg, title) => {
 	if (!/^\d+\.\d+\.\d+\S*$/u.test(version)) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}"`);
 	return version;
 };
-/** The package's latest merged release pull request, or null */
-const latestMergedPullRequest = async ({ octokit, repository }, pkg) => {
+/** The base branch for release pull requests across all packages */
+const defaultBranch = async ({ octokit, repository }) => {
+	const { data } = await octokit.rest.repos.get({
+		owner: repository.owner,
+		repo: repository.name
+	});
+	return data.default_branch;
+};
+/** The base for release discovery, read only when there is a package */
+const releaseBase = async (github) => {
+	github.releaseBase ??= defaultBranch(github);
+	return github.releaseBase;
+};
+/** The package's latest release pull request merged into the default branch */
+const latestMergedPullRequest = async (github, pkg) => {
+	const { octokit, repository } = github;
 	return (await octokit.paginate(octokit.rest.pulls.list, {
+		base: await releaseBase(github),
 		head: `${repository.owner}:${releaseBranch(pkg)}`,
 		owner: repository.owner,
 		per_page: 100,
@@ -3765,15 +3780,24 @@ const findPendingRelease = async (github, pkg) => {
 		version: merged.version
 	};
 };
-/** The package's open release pull request, or null */
-const openPullRequest = async ({ octokit, repository }, pkg) => {
-	const { data } = await octokit.rest.pulls.list({
-		head: `${repository.owner}:${releaseBranch(pkg)}`,
+/**
+* The package's open release pull request, or null. Resetting its branch
+* would also change any pull request using the same head with another base.
+*/
+const openPullRequest = async (github, pkg, base) => {
+	const { octokit, repository } = github;
+	const branch = releaseBranch(pkg);
+	const data = await octokit.paginate(octokit.rest.pulls.list, {
+		head: `${repository.owner}:${branch}`,
 		owner: repository.owner,
 		repo: repository.name,
 		state: "open"
 	});
+	const expected = data.some((open) => open.base.ref !== base) ? await defaultBranch(github) : base;
+	const conflict = data.find((open) => open.base.ref !== expected);
+	if (conflict) throw new Error(`${branch} is the head of pull request #${conflict.number} into ${conflict.base.ref}, expected ${expected}. Resolve the conflict before preparing this release.`);
 	return data.map((open) => ({
+		base: open.base.ref,
 		body: open.body ?? "",
 		headSha: open.head.sha ?? "",
 		mergeCommitSha: "",
@@ -3782,22 +3806,20 @@ const openPullRequest = async ({ octokit, repository }, pkg) => {
 		url: open.html_url
 	})).at(0) ?? null;
 };
-/** The repository's default branch and its head commit */
-const defaultBranchHead = async ({ octokit, repository }) => {
-	const repo = {
-		owner: repository.owner,
-		repo: repository.name
-	};
-	const { data } = await octokit.rest.repos.get(repo);
-	const { data: ref } = await octokit.rest.git.getRef({
-		...repo,
-		ref: `heads/${data.default_branch}`
+/** The branch and its head commit */
+const branchHead = async (github, branch) => {
+	const { data: ref } = await github.octokit.rest.git.getRef({
+		owner: github.repository.owner,
+		ref: `heads/${branch}`,
+		repo: github.repository.name
 	});
 	return {
-		branch: data.default_branch,
+		branch,
 		sha: ref.object.sha
 	};
 };
+/** Prepare against the same branch used to find pending releases */
+const releaseBaseHead = async (github) => branchHead(github, await releaseBase(github));
 /**
 * Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
 * GitHub refuses to move it.
@@ -3924,7 +3946,7 @@ const holdsRelease = async (github, pkg, { pullRequest, release }) => {
 */
 const commitRelease = async (github, pkg, release) => {
 	const { base } = release;
-	const current = await defaultBranchHead(github);
+	const current = await branchHead(github, await defaultBranch(github));
 	if (current.branch !== base.branch || current.sha !== base.sha) throw new SkipReleaseError("the default branch changed during preparation");
 	const branch = releaseBranch(pkg);
 	const title = releaseTitle(pkg, release.version);
@@ -4068,4 +4090,4 @@ const publishRelease = async ({ octokit, repository }, release) => {
 		repo: repository.name
 	});
 };
-export { readPackages as _, draftRelease as a, findRelease as c, openPullRequest as d, openReleasePullRequest as f, parsePathsFormat as g, formatPaths as h, defaultBranchHead as i, holdsRelease as l, updateReleasePullRequest as m, connect as n, findMergedRelease as o, publishRelease as p, createTag as r, findPendingRelease as s, SkipReleaseError as t, isInMergeQueue as u, releaseTag as v, releaseTagPattern as y };
+export { readPackages as _, findMergedRelease as a, holdsRelease as c, openReleasePullRequest as d, publishRelease as f, parsePathsFormat as g, formatPaths as h, draftRelease as i, isInMergeQueue as l, updateReleasePullRequest as m, connect as n, findPendingRelease as o, releaseBaseHead as p, createTag as r, findRelease as s, SkipReleaseError as t, openPullRequest as u, releaseTag as v, releaseTagPattern as y };
