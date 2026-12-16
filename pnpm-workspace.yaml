@@ -3,7 +3,6 @@
 # store path into the bundle
 virtualStoreType: project
 
-# Neither needs its install script to build or test the actions
+# tsdown doesn't need its install script to build or test the actions
 allowBuilds:
-  skills: false
   tsdown: false

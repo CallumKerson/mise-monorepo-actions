@@ -20,7 +20,6 @@
       "plugins": ["vitest"],
       "rules": {
         "import/no-namespace": "off",
-        "import/no-relative-parent-imports": "off",
         "max-statements": "off",
         "no-await-in-loop": "off",
         "no-magic-numbers": "off",
