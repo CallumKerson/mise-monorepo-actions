@@ -337,6 +337,79 @@ describe('release/plan', () => {
     )
   })
 
+  it.each([
+    ['web', 'web-v2'],
+    ['web', 'web-v2.1.0'],
+    ['a.b+', 'a.b+-v2']
+  ])(
+    'rejects %s and %s when their tag patterns overlap',
+    async (name, other) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        [`sites/${name}/mise.toml`]: recordingTasks('1.0.0'),
+        [`apps/${other}/mise.toml`]: recordingTasks('1.0.0')
+      })
+      await createGitHub()
+      await setUpAction('release/plan', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        `Package sites/${name}'s tag pattern matches apps/${other}'s tag ${other}-v1.0.0. Rename one of their folders.`
+      )
+      await expect(
+        readFile(path.join(repo.dir, 'sites', name, 'release.env'))
+      ).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
+    }
+  )
+
+  it('keeps disjoint patterns for root and named packages', async () => {
+    expect.hasAssertions()
+
+    const versions = {
+      '.': ['shop', '3.0.0-rc.1+linux', 'v3.0.0-rc.1+linux'],
+      'apps/a.b+': ['a.b+', '1.2.0+linux', 'a.b+-v1.2.0+linux'],
+      'apps/axb-v2': ['axb-v2', '2.0.0', 'axb-v2-v2.0.0'],
+      'apps/web-v2': ['web-v2', '1.2.3-rc.1', 'web-v2-v1.2.3-rc.1'],
+      'apps/web-vnext': ['web-vnext', '1.0.0', 'web-vnext-v1.0.0']
+    } as const
+    const folders = Object.keys(versions).filter((folder) => folder !== '.')
+    const repo = await createMonorepo({
+      ...Object.fromEntries(
+        Object.entries(versions)
+          .filter(([folder]) => folder !== '.')
+          .map(([folder, [, version]]) => [
+            `${folder}/mise.toml`,
+            recordingTasks(version)
+          ])
+      ),
+      'mise.toml': graphConfig(
+        Object.fromEntries(folders.map((folder) => [folder, []])),
+        recordingTasks(versions['.'][1])
+      )
+    })
+    await createGitHub({ name: 'shop' })
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+
+    const tags = Object.values(versions).map(([, , tag]) => tag)
+    for (const [folder, [, , ownTag]] of Object.entries(versions)) {
+      const { RELEASE_TAG_PATTERN: pattern } = await recorded(
+        path.join(repo.dir, folder)
+      )
+
+      expect(
+        tags.filter((tag) => new RegExp(pattern ?? '', 'u').test(tag))
+      ).toStrictEqual([ownTag])
+    }
+  })
+
   describe('release paths', () => {
     it('covers the package and every project it depends on', async () => {
       expect.hasAssertions()

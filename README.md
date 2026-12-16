@@ -161,6 +161,12 @@ define `prepare-release` too. If you rename those tasks, pass the same
 `next-version-task` and `prepare-release-task` inputs to all three. Draft
 reads them only to find the packages; it runs neither.
 
+Package names must have distinct tag patterns. For example, `web` and
+`web-v2` cannot be released together because the pattern for `web` also
+matches `web-v2-v1.0.0`. Rename one folder if discovery reports a conflict.
+Check historical tags when renaming or removing a package, since a task
+can still match an existing tag from a package that is no longer configured.
+
 `release/prepare` runs the package's `next-version` task, then its
 `prepare-release` task with `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL`
 set, and commits the files that task changed to `release/<name>` through the

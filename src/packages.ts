@@ -81,10 +81,40 @@ const toPackage = (
   }
 }
 
+/** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
+const releaseTag = (pkg: Package, version: string): string =>
+  pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
+
+/** A whole root package's tag, `v<version>` */
+const rootTag = /^v\d+\.\d+\.\d+\S*$/u
+
+/** A regular expression that matches the start of a package's tags */
+const releaseTagPattern = (pkg: Package): string =>
+  pkg.isRoot
+    ? rootTagPattern
+    : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`
+
+/** Reject a name whose tags would also be selected for another package. */
+const checkTagPatterns = (packages: Package[]): void => {
+  const tags = packages.map((pkg) => ({ pkg, tag: releaseTag(pkg, '1.0.0') }))
+  for (const pkg of packages) {
+    const pattern = new RegExp(releaseTagPattern(pkg), 'u')
+    const conflict = tags.find(
+      (other) => other.pkg !== pkg && pattern.test(other.tag)
+    )
+    if (conflict) {
+      throw new Error(
+        `Package ${pkg.root}'s tag pattern matches ${conflict.pkg.root}'s tag ${conflict.tag}. Rename one of their folders.`
+      )
+    }
+  }
+}
+
 /**
  * The packages of `workspace`: each project that defines the next-version
  * task, sorted by folder. Fails when two would share a name, when one's
- * name starts like a root tag, or when one lacks the prepare-release task.
+ * name starts like a root tag, when a tag pattern matches another package's
+ * tags, or when one lacks the prepare-release task.
  */
 const readPackages = (
   workspace: Workspace,
@@ -104,21 +134,9 @@ const readPackages = (
   })
   checkNames(packages)
   checkNotRootLike(packages)
+  checkTagPatterns(packages)
   return packages
 }
-
-/** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
-const releaseTag = (pkg: Package, version: string): string =>
-  pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
-
-/** A whole root package's tag, `v<version>` */
-const rootTag = /^v\d+\.\d+\.\d+\S*$/u
-
-/** A regular expression that matches the package's tags and no others */
-const releaseTagPattern = (pkg: Package): string =>
-  pkg.isRoot
-    ? rootTagPattern
-    : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`
 
 /** Whether `tag` is a root package's tag, `v<version>` */
 const isRootTag = (tag: string): boolean => rootTag.test(tag)
