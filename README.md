@@ -65,6 +65,8 @@ Use a clean checkout for each package. Before running `next-version` and
 again before running `prepare-release`, the action fails if it finds staged,
 unstaged or untracked changes. Git-ignored build output is fine. Keep release
 edits in `prepare-release`, including updates to a shared lockfile at the root.
+See the [custom release task contract](docs/custom-release-tasks.md) for a
+minimal task pair and the environment each action provides.
 
 Use the same concurrency group in every job that prepares a given package,
 as shown below. This lets one writer finish updating the release branch and
@@ -246,7 +248,7 @@ call it over `release/draft`'s output as a matrix:
 ```
 
 Inside `release-package.yaml`, the publish job `needs` the asset jobs and
-uses the gate above:
+uses the gate above. This example assumes packages live under `apps/<name>`.
 
 ```yaml
 on:
@@ -267,7 +269,9 @@ jobs:
         with:
           ref: ${{ inputs.tag }}
       - uses: jdx/mise-action@v5
-      - run: mise run //apps/${{ inputs.package }}:build
+      - env:
+          PACKAGE: ${{ inputs.package }}
+        run: mise run "//apps/$PACKAGE:build"
       # Upload and sign the assets here
 
   publish:
@@ -284,6 +288,21 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag: ${{ inputs.tag }}
+```
+
+For a repository named `monorepo` with a root package and a package in
+`libs/core`, replace the build step above with the following. The checkout
+step still uses the draft's tag, and the matrix stays the same.
+
+```yaml
+      - env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          case "$PACKAGE" in
+            monorepo) mise run //:build ;;
+            core) mise run //libs/core:build ;;
+            *) echo "Unknown package: $PACKAGE" >&2; exit 1 ;;
+          esac
 ```
 
 Each matrix entry runs the whole reusable workflow, so
