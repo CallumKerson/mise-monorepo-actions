@@ -3,13 +3,16 @@
  * monorepo and a fake GitHub repository in, then outputs and the repository's
  * tags and releases out
  */
-import { action, setUpAction } from '../__fixtures__/core.js'
+import { action, setUpAction } from '../../__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createGitHub } from '../__fixtures__/github.js'
-import { createMonorepo } from '../__fixtures__/monorepo.js'
-import { run } from '../release/draft/main.js'
+import { createGitHub } from '../../__fixtures__/github.js'
+import { createMonorepo } from '../../__fixtures__/monorepo.js'
+import { run } from '../draft/main.js'
 
-vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
+vi.mock(
+  import('@actions/core'),
+  async () => import('../../__fixtures__/core.js')
+)
 
 // Each test builds a monorepo and runs real git and mise
 vi.setConfig({ testTimeout: 30_000 })

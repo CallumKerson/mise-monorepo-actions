@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "fs";
 import { EOL } from "os";
-import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, u as dependenciesOf } from "./core-f6e0f9fe.js";
+import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, u as dependenciesOf } from "./core-8827c92f.js";
 import { createHash } from "node:crypto";
 import { createRequire as __createRequire } from "node:module";
 function __require() {
@@ -8,7 +8,7 @@ function __require() {
 	__require = () => require;
 	return require;
 }
-// src/repository.ts
+// release/repository.ts
 /** Reads the repository from `GITHUB_REPOSITORY` and `GITHUB_SERVER_URL` */
 const currentRepository = () => {
 	const [owner = "", name = ""] = (process.env.GITHUB_REPOSITORY ?? "").split("/");
@@ -3595,7 +3595,7 @@ new Context();
 function getOctokit(token, options, ...additionalPlugins) {
 	return new (GitHub.plugin(...additionalPlugins))(getOctokitOptions(token, options));
 }
-// src/github/client.ts
+// release/github/client.ts
 /** The release branch could not be written and a later push can retry */
 var SkipReleaseError = class extends Error {
 	name = "SkipReleaseError";
@@ -3638,7 +3638,7 @@ const branchHead = async (github, branch) => {
 };
 /** Prepare against the same branch used to find pending releases */
 const releaseBaseHead = async (github) => branchHead(github, await releaseBase(github));
-// src/packages.ts
+// release/packages.ts
 /**
 * Packages: the projects of a Workspace that are released, with the names,
 * tags and paths their release tasks get
@@ -3728,7 +3728,7 @@ const formatPaths = (pkg, format) => {
 		default: throw new Error(`Unknown paths format ${String(format)}`);
 	}
 };
-// src/github/releases.ts
+// release/github/releases.ts
 /**
 * Index both draft and published releases. GitHub's lookup by tag skips drafts.
 */
@@ -3837,7 +3837,7 @@ const publishRelease = async ({ octokit, repository }, release) => {
 		repo: repository.name
 	});
 };
-// src/github/pull-requests.ts
+// release/github/pull-requests.ts
 /** The version in a release pull request's title. Fails when there is none. */
 const parseReleaseTitle = (pkg, title) => {
 	const prefix = releaseTitle(pkg, "");
@@ -3930,7 +3930,7 @@ const isInMergeQueue = async ({ octokit, repository }, pullRequest) => {
 		owner: repository.owner
 	})).repository.pullRequest.isInMergeQueue;
 };
-// src/github/proposals.ts
+// release/github/proposals.ts
 const unauthorised = 401;
 const forbidden = 403;
 const conflict = 409;

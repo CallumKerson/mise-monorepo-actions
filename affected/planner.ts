@@ -1,9 +1,9 @@
 /**
  * The affected planner: which projects a change affects, as a job matrix
  */
-import { type Workspace, splitTaskName } from '../src/workspace.js'
-import { capture } from '../src/exec.js'
-import { fullRunRevisions } from '../src/git.js'
+import { type Workspace, splitTaskName } from '../shared/workspace.js'
+import { capture } from '../shared/exec.js'
+import { fullRunRevisions } from '../shared/git.js'
 
 interface MatrixEntry {
   /** The folder its tasks run in, a project's or not */

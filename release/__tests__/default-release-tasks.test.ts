@@ -1,4 +1,4 @@
-import { type Monorepo, createMonorepo } from '../__fixtures__/monorepo.js'
+import { type Monorepo, createMonorepo } from '../../__fixtures__/monorepo.js'
 import { describe, expect, it, vi } from 'vitest'
 import { execFile } from 'node:child_process'
 import path from 'node:path'
@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises'
 vi.setConfig({ testTimeout: 30_000 })
 
 const exec = promisify(execFile)
-const script = path.resolve(import.meta.dirname, '../release/tasks/release.py')
+const script = path.resolve(import.meta.dirname, '../tasks/release.py')
 const config = ['next-version', 'prepare-release']
   .map((task) =>
     [

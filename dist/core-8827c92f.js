@@ -35,7 +35,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 	enumerable: true
 }) : target, mod));
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
-// src/exec.ts
+// shared/exec.ts
 const execFileAsync = promisify(execFile);
 /** The JSON from mise for a large monorepo can outgrow the default 1 MiB */
 const maxBuffer = Number.POSITIVE_INFINITY;
@@ -61,7 +61,7 @@ const capture = async (command, args, { cwd, env = {} }) => {
 		throw new Error(`${[command, ...args].join(" ")} failed:\n${detail}`, { cause: error });
 	}
 };
-// src/workspace.ts
+// shared/workspace.ts
 /**
 * The Workspace: a mise monorepo's projects and their tasks, read from mise
 * once per run

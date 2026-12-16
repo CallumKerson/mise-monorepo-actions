@@ -2,12 +2,15 @@
  * The release/publish action, driven as a workflow drives it: a fake GitHub
  * repository and a tag in, then the output and the repository's releases out
  */
-import { action, setUpAction } from '../__fixtures__/core.js'
+import { action, setUpAction } from '../../__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createGitHub } from '../__fixtures__/github.js'
-import { run } from '../release/publish/main.js'
+import { createGitHub } from '../../__fixtures__/github.js'
+import { run } from '../publish/main.js'
 
-vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
+vi.mock(
+  import('@actions/core'),
+  async () => import('../../__fixtures__/core.js')
+)
 
 vi.setConfig({ testTimeout: 30_000 })
 

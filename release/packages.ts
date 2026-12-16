@@ -2,7 +2,11 @@
  * Packages: the projects of a Workspace that are released, with the names,
  * tags and paths their release tasks get
  */
-import { type Project, type Workspace, dependenciesOf } from './workspace.js'
+import {
+  type Project,
+  type Workspace,
+  dependenciesOf
+} from '../shared/workspace.js'
 
 const pathsFormats = ['space', 'comma', 'newline', 'json'] as const
 

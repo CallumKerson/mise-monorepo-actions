@@ -6,7 +6,7 @@ import {
   connect,
   findRelease,
   publishRelease
-} from '../../src/release-pull-requests.js'
+} from '../release-pull-requests.js'
 import { getInput, info, setFailed, setOutput } from '@actions/core'
 
 /** What publishing did, as the `operation` output gives it */

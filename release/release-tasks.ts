@@ -9,7 +9,7 @@ import {
   releaseTag,
   releaseTagPattern
 } from './packages.js'
-import { capture } from './exec.js'
+import { capture } from '../shared/exec.js'
 import path from 'node:path'
 
 interface ReleaseTaskSettings {

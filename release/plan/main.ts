@@ -5,16 +5,13 @@ import {
   type GitHub,
   connect,
   findPendingRelease
-} from '../../src/release-pull-requests.js'
-import { type Package, readPackages } from '../../src/packages.js'
-import {
-  type ReleaseTaskSettings,
-  runReleaseTask
-} from '../../src/release-tasks.js'
+} from '../release-pull-requests.js'
+import { type Package, readPackages } from '../packages.js'
+import { type ReleaseTaskSettings, runReleaseTask } from '../release-tasks.js'
 import { info, setFailed, setOutput } from '@actions/core'
-import { checkMise } from '../../src/mise.js'
+import { checkMise } from '../../shared/mise.js'
 import { readReleaseInputs } from '../settings.js'
-import { readWorkspace } from '../../src/workspace.js'
+import { readWorkspace } from '../../shared/workspace.js'
 
 interface PlannedRelease {
   package: string

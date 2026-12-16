@@ -13,8 +13,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
-    name: ci
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      any: ${{ steps.plan.outputs.any }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      base: ${{ steps.plan.outputs.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          install: false
+      - id: plan
+        uses: ./affected
+        env:
+          MISE_ENV: ci
+        with:
+          tasks: verify
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    name: Test ${{ matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          install_args: node pnpm
+      - run: mise run "$TASK"
+        env:
+          TASK: ${{ matrix.tasks }}
+
+  shared:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -30,9 +72,10 @@ jobs:
       - run: mise --version
       # Includes the dist check, which fails when dist/ isn't a fresh build
       - run: mise run check-all
-      - run: mise run test
+      - run: mise run test:shared
 
   minimum-mise:
+    needs: plan
     name: test (minimum mise)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -44,9 +87,9 @@ jobs:
       - name: Read the minimum version from the action
         id: minimum
         run: |
-          version=$(awk -F "'" '/^const minimumMiseVersion = / { print $2 }' src/mise.ts)
+          version=$(awk -F "'" '/^const minimumMiseVersion = / { print $2 }' shared/mise.ts)
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a single minimumMiseVersion in src/mise.ts" >&2
+            echo "Expected a single minimumMiseVersion in shared/mise.ts" >&2
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -65,4 +108,25 @@ jobs:
             echo "Expected mise $EXPECTED_MISE" >&2
             exit 1
           fi
-      - run: mise run test
+      - if: needs.plan.outputs.base == ''
+        run: mise run test
+      - if: needs.plan.outputs.base != ''
+        run: mise run test:affected
+        env:
+          TEST_BASE: ${{ needs.plan.outputs.base }}
+
+  ci:
+    name: ci
+    if: always()
+    needs: [plan, shared, test, minimum-mise]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every planned check
+        env:
+          PASSED: >-
+            ${{ needs.plan.result == 'success' && needs.shared.result == 'success'
+            && needs.minimum-mise.result == 'success'
+            && ((needs.plan.outputs.any == 'true' && needs.test.result == 'success')
+            || (needs.plan.outputs.any == 'false' && needs.test.result == 'skipped')) }}
+        run: test "$PASSED" = true

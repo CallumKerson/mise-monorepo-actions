@@ -13,12 +13,12 @@ GitHub Actions for monorepos that use mise tasks.
 
 ## Layout
 
-The repo is a mise monorepo of three projects, declared in
-`.config/mise.toml`:
+The mise monorepo has two release packages and a shared library. The
+root Node project owns the toolchain and fixtures.
 
 - `affected/`: the `affected` action, its `action.yml` and its own source.
 - `release/`: the release actions, each under its own folder.
-- `src/`: code shared by both, such as the Workspace module. Both packages
+- `shared/`: code shared by both, such as the Workspace module. Both packages
   depend on it, so a change here releases both.
 
 GitHub runs the committed `dist/`, never the source. `tsdown.config.ts`
@@ -27,7 +27,13 @@ and each `action.yml` points into it. hk's `dist` step rebuilds and stages
 `dist/` on every commit, and its check fails when `dist/` isn't a fresh
 build, so don't edit `dist/` by hand. `mise run build` rebuilds it.
 
-Tests live in `__tests__/` and drive each action's `run()`, asserting only
+Run `mise run test:affected` for a local PR check against `origin/main`.
+The CI environment adds a dependency from shared code to the root so
+toolchain changes select both packages. Keep that edge out of the release
+environment because a release path of `.` matches the whole repository.
+
+Package tests live in each package's `__tests__/` and the root `__tests__/`
+holds cross-package checks. Tests drive each action's `run()`, asserting only
 on its outputs, job summary, logs, the files it changed and the fake GitHub
 repository's state. Tests for `affected` can run each job in the returned
 matrix with real mise to check which gate tasks run and how often.
@@ -36,8 +42,8 @@ with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
 fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
 HTTP server holding one in-memory repository; `__fixtures__/mise.ts` puts a
 fake or missing mise on PATH. Only
-`src/release-pull-requests.ts` exposes the GitHub interface to the actions.
-Its private modules in `src/github/` handle the shared client and branch
+`release/release-pull-requests.ts` exposes the GitHub interface to the actions.
+Its private modules in `release/github/` handle the shared client and branch
 lookup, pull request discovery, release proposal writes, and tag and release
 operations. The client belongs to one action invocation.
 

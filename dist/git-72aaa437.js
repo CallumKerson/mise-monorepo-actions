@@ -1,7 +1,7 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { p as capture } from "./core-f6e0f9fe.js";
+import { p as capture } from "./core-8827c92f.js";
 import path from "node:path";
-// src/git.ts
+// shared/git.ts
 /** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /** Git config for commit-tree, which needs an identity a runner doesn't have */

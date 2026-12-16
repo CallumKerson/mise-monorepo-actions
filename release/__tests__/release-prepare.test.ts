@@ -3,15 +3,18 @@
  * monorepo and a fake GitHub repository in, then outputs, logs and the
  * repository's pull requests and branches out
  */
-import { type FakeGitHub, createGitHub } from '../__fixtures__/github.js'
-import { type Monorepo, createMonorepo } from '../__fixtures__/monorepo.js'
-import { action, logged, setUpAction } from '../__fixtures__/core.js'
+import { type FakeGitHub, createGitHub } from '../../__fixtures__/github.js'
+import { type Monorepo, createMonorepo } from '../../__fixtures__/monorepo.js'
+import { action, logged, setUpAction } from '../../__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { run } from '../release/prepare/main.js'
+import { run } from '../prepare/main.js'
 
-vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
+vi.mock(
+  import('@actions/core'),
+  async () => import('../../__fixtures__/core.js')
+)
 
 // Each test builds a monorepo and runs real git and mise
 vi.setConfig({ testTimeout: 30_000 })

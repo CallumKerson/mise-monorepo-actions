@@ -17,17 +17,14 @@ import {
   openReleasePullRequest,
   releaseBaseHead,
   updateReleasePullRequest
-} from '../../src/release-pull-requests.js'
-import { type Package, readPackages } from '../../src/packages.js'
-import {
-  type ReleaseTaskSettings,
-  runReleaseTask
-} from '../../src/release-tasks.js'
-import { commitOf, isClean, workingTreeChanges } from '../../src/git.js'
+} from '../release-pull-requests.js'
+import { type Package, readPackages } from '../packages.js'
+import { type ReleaseTaskSettings, runReleaseTask } from '../release-tasks.js'
+import { commitOf, isClean, workingTreeChanges } from '../../shared/git.js'
 import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
-import { checkMise } from '../../src/mise.js'
+import { checkMise } from '../../shared/mise.js'
 import { readReleaseInputs } from '../settings.js'
-import { readWorkspace } from '../../src/workspace.js'
+import { readWorkspace } from '../../shared/workspace.js'
 
 type Operation = 'created' | 'updated' | 'unchanged' | 'skipped'
 

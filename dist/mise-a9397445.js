@@ -1,5 +1,5 @@
-import { p as capture } from "./core-f6e0f9fe.js";
-// src/mise.ts
+import { p as capture } from "./core-8827c92f.js";
+// shared/mise.ts
 /**
 * The mise every action that runs mise needs: on PATH, and at least
 * `minimumMiseVersion`

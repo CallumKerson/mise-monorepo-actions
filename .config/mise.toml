@@ -3,10 +3,12 @@ monorepo_root = true
 [monorepo]
 # One root mise.lock for every project
 lockfile = true
-config_roots = ["affected", "release", "src"]
+config_roots = ["affected", "release", "shared"]
+# The global dist check and entry point tests always run, even on docs PRs.
+affected_ignore = ["dist/**", "/*.md", "docs/**", "LICENSE"]
 
 # The actions' packages. Each holds its actions' own source next to their
-# action.yml files; both depend on the shared code in src/, so a change there
+# action.yml files; both depend on the shared code in shared/, so a change there
 # releases both.
 [monorepo.projects."custom:affected"]
 root = "affected"
@@ -17,7 +19,7 @@ root = "release"
 depends_add = ["custom:shared"]
 
 [monorepo.projects."custom:shared"]
-root = "src"
+root = "shared"
 
 [tools]
 "aqua:owenlamont/ryl" = "0.29.0"
@@ -70,3 +72,26 @@ run = "pnpm exec vitest run --config .config/vitest.config.ts"
 [tasks.build]
 description = "Bundles every action into dist/"
 run = "pnpm exec tsdown"
+
+[tasks."test:shared"]
+depends = ["typecheck"]
+run = "pnpm exec vitest run --config .config/vitest.config.ts __tests__/*.test.ts"
+
+[tasks."test:affected"]
+depends = ["test:shared"]
+run = 'mise -E ci run --affected --affected-base "${TEST_BASE:-origin/main}" verify'
+
+[task_templates.package-tests]
+run = 'suite=${PWD##*/} && cd .. && pnpm exec vitest run --config .config/vitest.config.ts "$suite/__tests__/"'
+
+# These local templates avoid requiring a release tag for the first release.
+# Both release projects are one directory below the repository root.
+[task_templates.self-next-version]
+file = "../release/tasks/release.py"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "next-version" }
+
+[task_templates.self-prepare-release]
+file = "../release/tasks/release.py"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "prepare-release" }
