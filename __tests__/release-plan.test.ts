@@ -66,6 +66,19 @@ const recorded = async (dir: string): Promise<Record<string, string>> =>
   )
 
 describe('release/plan', () => {
+  it('needs no GitHub access when there are no packages', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({ 'docs/mise.toml': '' })
+    await createGitHub()
+    await setUpAction('release/plan', { token: 'unused-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(releases()).toStrictEqual([])
+  })
+
   it('lists each package whose next-version prints a version', async () => {
     expect.hasAssertions()
 
@@ -98,7 +111,7 @@ describe('release/plan', () => {
   })
 
   describe('with a pending release', () => {
-    it('leaves out its package', async () => {
+    it('leaves out only packages pending on the default branch', async () => {
       expect.hasAssertions()
 
       await createMonorepo({
@@ -106,8 +119,17 @@ describe('release/plan', () => {
         'apps/web/mise.toml': releaseTasks('1.3.0')
       })
       const github = await createGitHub()
+      github.repository.defaultBranch = 'trunk'
       github.addPullRequest(
         { head: 'release/web', title: 'chore(release): web v1.2.0' },
+        { merged: true }
+      )
+      github.addPullRequest(
+        {
+          base: 'maintenance',
+          head: 'release/api',
+          title: 'chore(release): api v1.9.1'
+        },
         { merged: true }
       )
       await setUpAction('release/plan', { token: 'test-token' })

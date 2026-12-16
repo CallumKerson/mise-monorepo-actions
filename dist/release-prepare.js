@@ -142,7 +142,7 @@ const proposeRelease = async (preparer, pkg, version) => {
 		base,
 		version
 	});
-	const open = await openPullRequest(github, pkg);
+	const open = await openPullRequest(github, pkg, release.base.branch);
 	return open === null ? openRelease(github, pkg, release) : revisitRelease(github, pkg, {
 		open,
 		release
