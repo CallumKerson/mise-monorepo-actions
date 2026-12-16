@@ -1,4 +1,4 @@
-import { a as findPendingRelease, c as openReleasePullRequest, i as defaultBranchHead, l as readPackages, n as runReleaseTask, o as holdsRelease, r as connect, s as openPullRequest, t as readReleaseInputs } from "./settings-9fe3cd21.js";
+import { a as defaultBranchHead, c as isInMergeQueue, d as releaseBranch, f as updateReleasePullRequest, i as connect, l as openPullRequest, n as runReleaseTask, o as findPendingRelease, p as readPackages, r as ResetRefusedError, s as holdsRelease, t as readReleaseInputs, u as openReleasePullRequest } from "./settings-9fe3cd21.js";
 import { n as commitOf, s as workingTreeChanges } from "./git-2ea47508.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-f6e0f9fe.js";
 // release/prepare/main.ts
@@ -29,17 +29,67 @@ const writeRelease = async ({ prepareReleaseTask, settings }, pkg, version) => (
 	changes: await workingTreeChanges(settings.dir),
 	version
 });
-/** Opens the package's release pull request for `release` */
-const openRelease = async (github, pkg, release) => {
-	const created = await openReleasePullRequest(github, pkg, release);
-	info(`${pkg.name}: opened pull request #${created.number} for ${release.version}`);
+/**
+* The outcome of a run whose reset of `release/<name>` GitHub refused: a skip,
+* with a warning, so the next push retries it. Rethrows any other error.
+*/
+const skipRefused = (pkg, error, outcome) => {
+	if (!(error instanceof ResetRefusedError)) throw error;
+	warning(`${pkg.name}: skipped, as GitHub refused to reset ${releaseBranch(pkg)}: ${error.message}; the next push retries it`);
 	return {
-		operation: "created",
-		pullRequest: created,
-		version: release.version
+		...outcome,
+		operation: "skipped"
 	};
 };
-/** Leaves the open release pull request alone if it already holds `release` */
+/**
+* Opens the package's release pull request for `release`. Skips it when
+* GitHub refuses to reset a release branch left from an earlier release.
+*/
+const openRelease = async (github, pkg, release) => {
+	const { version } = release;
+	try {
+		const created = await openReleasePullRequest(github, pkg, release);
+		info(`${pkg.name}: opened pull request #${created.number} for ${version}`);
+		return {
+			operation: "created",
+			pullRequest: created,
+			version
+		};
+	} catch (error) {
+		return skipRefused(pkg, error, {
+			pullRequest: null,
+			version
+		});
+	}
+};
+/**
+* Updates the open release pull request to hold `release`. Skips it when
+* GitHub refuses to reset its branch, so the next push retries it.
+*/
+const updateRelease = async (github, pkg, { open, release }) => {
+	const { version } = release;
+	try {
+		const updated = await updateReleasePullRequest(github, pkg, {
+			pullRequest: open,
+			release
+		});
+		info(`${pkg.name}: updated pull request #${open.number} for ${version}`);
+		return {
+			operation: "updated",
+			pullRequest: updated,
+			version
+		};
+	} catch (error) {
+		return skipRefused(pkg, error, {
+			pullRequest: open,
+			version
+		});
+	}
+};
+/**
+* Updates the open release pull request to hold `release`, unless it already
+* does or is in a merge queue
+*/
 const revisitRelease = async (github, pkg, { open, release }) => {
 	const { version } = release;
 	if (await holdsRelease(github, pkg, {
@@ -53,7 +103,18 @@ const revisitRelease = async (github, pkg, { open, release }) => {
 			version
 		};
 	}
-	throw new Error(`${pkg.name}: pull request #${open.number} is out of date, and updating it isn't supported yet`);
+	if (await isInMergeQueue(github, open)) {
+		warning(`${pkg.name}: skipped, as pull request #${open.number} is in a merge queue`);
+		return {
+			operation: "skipped",
+			pullRequest: open,
+			version
+		};
+	}
+	return updateRelease(github, pkg, {
+		open,
+		release
+	});
 };
 /**
 * Writes the release of `version` and opens its pull request, or revisits

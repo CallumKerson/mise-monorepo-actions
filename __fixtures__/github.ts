@@ -77,6 +77,10 @@ interface FakeRepository {
   /** The commits the fake made, by SHA */
   commits: Map<string, FakeCommit>
   releases: FakeRelease[]
+  /** Branches, such as `release/web`, that rules stop anyone moving */
+  protectedBranches: Set<string>
+  /** Whether the token lacks contents write permission, so no ref moves */
+  readOnly: boolean
 }
 
 interface FakeGitHub {
@@ -235,6 +239,20 @@ const createPullRequest: Handler = (repository, { body }) => {
   return { json: pullRequestJson(repository, created), status: 201 }
 }
 
+/** PATCH /repos/{owner}/{repo}/pulls/{number}: its title and body */
+const updatePullRequest: Handler = (repository, { body, params }) => {
+  const found = repository.pullRequests.find(
+    (pullRequest) => pullRequest.number === Number(params.number)
+  )
+  if (found === undefined) {
+    return failure(404, 'Not Found')
+  }
+  const { body: text, title } = body as { body?: string; title?: string }
+  found.title = title ?? found.title
+  found.body = text ?? found.body
+  return { json: pullRequestJson(repository, found), status: 200 }
+}
+
 /** GET /repos/{owner}/{repo} */
 const getRepository: Handler = (repository) => ({
   json: {
@@ -270,13 +288,22 @@ const createRef: Handler = (repository, { body }) => {
   return { json: refJson(name, sha), status: 201 }
 }
 
-/** PATCH /repos/{owner}/{repo}/git/refs/{ref}, forced or not */
+/**
+ * PATCH /repos/{owner}/{repo}/git/refs/{ref}, forced or not. Refuses a
+ * protected branch, and any branch when the token is read-only.
+ */
 const updateRef: Handler = (repository, { body, params }) => {
   const { force = false, sha } = body as { force?: boolean; sha: string }
   const name = params.ref ?? ''
   const current = repository.refs.get(name)
   if (current === undefined) {
     return failure(422, 'Reference does not exist')
+  }
+  if (repository.readOnly) {
+    return failure(403, 'Resource not accessible by integration')
+  }
+  if (repository.protectedBranches.has(name.replace(/^heads\//u, ''))) {
+    return failure(422, 'Cannot update this protected ref.')
   }
   if (!force && repository.commits.get(sha)?.parent !== current) {
     return failure(422, 'Update is not a fast forward')
@@ -357,6 +384,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', repositoryPath(''), getRepository],
   ['GET', repositoryPath('/pulls'), listPullRequests],
   ['POST', repositoryPath('/pulls'), createPullRequest],
+  ['PATCH', repositoryPath('/pulls/(?<number>\\d+)'), updatePullRequest],
   ['GET', repositoryPath('/releases'), listReleases],
   ['GET', repositoryPath('/git/ref/(?<ref>.+)'), getRef],
   ['POST', repositoryPath('/git/refs'), createRef],
@@ -433,6 +461,30 @@ const commitOnBranch = (
   }
 }
 
+/** The MergeQueue query: whether a pull request is in a merge queue */
+const mergeQueue = (
+  repository: FakeRepository,
+  variables: Record<string, unknown>
+): Reply => {
+  const found = repository.pullRequests.find(
+    (pullRequest) => pullRequest.number === variables.number
+  )
+  return found === undefined
+    ? graphqlErrors(
+        `Could not resolve to a PullRequest with the number of ${String(variables.number)}.`
+      )
+    : {
+        json: {
+          data: {
+            repository: {
+              pullRequest: { isInMergeQueue: found.inMergeQueue }
+            }
+          }
+        },
+        status: 200
+      }
+}
+
 /**
  * GraphQL operations, keyed by the operation name in the query, such as
  * `query MergeQueue(...)`. Each gets the variables and returns `data`.
@@ -441,7 +493,8 @@ const operations: Record<
   string,
   (repository: FakeRepository, variables: Record<string, unknown>) => Reply
 > = {
-  Commit: (repository, variables) => commitOnBranch(repository, variables)
+  Commit: (repository, variables) => commitOnBranch(repository, variables),
+  MergeQueue: (repository, variables) => mergeQueue(repository, variables)
 }
 
 const graphql: Handler = (repository, { body }) => {
@@ -544,7 +597,9 @@ const createGitHub = async ({
     defaultBranch: 'main',
     name,
     owner,
+    protectedBranches: new Set(),
     pullRequests: [],
+    readOnly: false,
     refs: new Map([['heads/main', 'a'.repeat(40)]]),
     releases: [],
     token

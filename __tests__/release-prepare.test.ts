@@ -153,6 +153,35 @@ describe('release/prepare', () => {
       expect(github.repository.commits.get(head)?.parent).toBe(main)
     })
 
+    it('skips it, with a warning, when GitHub refuses to reset a release branch left from an earlier release', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      github.repository.refs.set('heads/release/web', 'b'.repeat(40))
+      github.repository.protectedBranches.add('release/web')
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'skipped',
+        'pull-request-number': '',
+        'pull-request-url': '',
+        version: '1.2.0'
+      })
+      expect(github.repository.refs.get('heads/release/web')).toBe(
+        'b'.repeat(40)
+      )
+      expect(github.repository.pullRequests).toStrictEqual([])
+      expect(logged('warning')).toContain(
+        'web: skipped, as GitHub refused to reset release/web: Cannot update this protected ref.; the next push retries it'
+      )
+    })
+
     it('titles a root package chore(release): v<version>', async () => {
       expect.hasAssertions()
 
@@ -179,6 +208,214 @@ describe('release/prepare', () => {
           title: 'chore(release): v3.0.0'
         }
       ])
+    })
+  })
+
+  describe('with an open release pull request', () => {
+    it('resets release/<name> and updates it when the version changes', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      await repo.git('reset', '--hard', '--quiet')
+      const main = await repo.commit({
+        'apps/web/mise.toml': preparingTasks('1.3.0')
+      })
+      github.repository.refs.set('heads/main', main)
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'updated',
+        'pull-request-number': '1',
+        'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+        version: '1.3.0'
+      })
+      expect(github.repository.pullRequests).toMatchObject([
+        {
+          body: 'Notes for web-v1.3.0\n\n- Fixed a bug',
+          head: 'release/web',
+          state: 'open',
+          title: 'chore(release): web v1.3.0'
+        }
+      ])
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(github.repository.commits.get(head)).toStrictEqual({
+        additions: { 'apps/web/VERSION': '1.3.0\n' },
+        deletions: ['apps/web/OLD.md'],
+        message: 'chore(release): web v1.3.0',
+        parent: main,
+        signed: true
+      })
+      expect(logged('info')).toContain('web: updated pull request #1 for 1.3.0')
+    })
+
+    it("updates it when prepare-release's output changes but the version doesn't", async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      await repo.git('reset', '--hard', '--quiet')
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({
+          'apps/web/mise.toml': preparingTasks('1.2.0')
+            .replace('Fixed a bug', 'Fixed two bugs')
+            .replace('rm -f OLD.md', 'printf "new\\n" > NEW.md')
+        })
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('updated')
+      expect(github.repository.pullRequests).toMatchObject([
+        {
+          body: 'Notes for web-v1.2.0\n\n- Fixed two bugs',
+          title: 'chore(release): web v1.2.0'
+        }
+      ])
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(github.repository.commits.get(head)).toMatchObject({
+        additions: {
+          'apps/web/NEW.md': 'new\n',
+          'apps/web/VERSION': '1.2.0\n'
+        },
+        deletions: []
+      })
+    })
+
+    it('leaves it alone, with a warning, while it is in a merge queue', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      const head = github.repository.refs.get('heads/release/web')
+      github.repository.pullRequests = github.repository.pullRequests.map(
+        (pullRequest) => ({
+          ...pullRequest,
+          inMergeQueue: true
+        })
+      )
+      await repo.git('reset', '--hard', '--quiet')
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'skipped',
+        'pull-request-number': '1',
+        'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+        version: '1.3.0'
+      })
+      expect(github.repository.refs.get('heads/release/web')).toBe(head)
+      expect(github.repository.pullRequests[0]?.title).toBe(
+        'chore(release): web v1.2.0'
+      )
+      expect(logged('warning')).toContain(
+        'web: skipped, as pull request #1 is in a merge queue'
+      )
+    })
+
+    it('skips it, with a warning, when GitHub refuses the reset', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      const head = github.repository.refs.get('heads/release/web')
+      github.repository.protectedBranches.add('release/web')
+      await repo.git('reset', '--hard', '--quiet')
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'skipped',
+        'pull-request-number': '1',
+        'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+        version: '1.3.0'
+      })
+      expect(github.repository.refs.get('heads/release/web')).toBe(head)
+      expect(github.repository.pullRequests[0]?.title).toBe(
+        'chore(release): web v1.2.0'
+      )
+      expect(logged('warning')).toContain(
+        'web: skipped, as GitHub refused to reset release/web: Cannot update this protected ref.; the next push retries it'
+      )
+    })
+
+    it('skips it, warning that the token may lack contents write permission, when GitHub forbids the reset', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      github.repository.readOnly = true
+      await repo.git('reset', '--hard', '--quiet')
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('skipped')
+      expect(logged('warning')).toContain(
+        'web: skipped, as GitHub refused to reset release/web: Resource not accessible by integration (the token may lack contents write permission); the next push retries it'
+      )
     })
   })
 
@@ -291,7 +528,7 @@ describe('release/prepare', () => {
     })
   })
 
-  it("doesn't take a pull request whose changes outgrow the compare API as holding the release", async () => {
+  it('updates a pull request whose changes outgrow the compare API, as it may not hold the release', async () => {
     expect.hasAssertions()
 
     /*
@@ -336,7 +573,14 @@ describe('release/prepare', () => {
     expect(logged('info')).not.toContain(
       'web: pull request #1 already holds 1.2.0'
     )
-    expect(action().failure).toMatch(/is out of date/u)
+    expect(action().failure).toBeUndefined()
+    expect(action().outputs.operation).toBe('updated')
+
+    const head = github.repository.refs.get('heads/release/web') ?? ''
+
+    expect(
+      Object.keys(github.repository.commits.get(head)?.additions ?? {})
+    ).toHaveLength(300)
   })
 
   it('fails when there is no such package', async () => {
