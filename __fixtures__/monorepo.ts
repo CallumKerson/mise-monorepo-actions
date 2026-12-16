@@ -79,13 +79,10 @@ const createMonorepo = async (files: Files): Promise<Monorepo> => {
   const home = await mkdtemp(path.join(tmpdir(), 'mise-monorepo-actions-'))
   onTestFinished(async () => rm(home, { force: true, recursive: true }))
   const dir = path.join(home, 'repo')
-  const runnerTemp = path.join(home, 'runner')
   await mkdir(dir)
-  await mkdir(runnerTemp)
 
   isolate(home, dir)
   vi.stubEnv('GITHUB_WORKSPACE', dir)
-  vi.stubEnv('RUNNER_TEMP', runnerTemp)
 
   const git = async (...args: string[]): Promise<string> => {
     const { stdout } = await exec('git', args, {
