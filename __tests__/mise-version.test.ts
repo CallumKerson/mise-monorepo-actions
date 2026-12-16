@@ -28,13 +28,14 @@ const setUpAffected = async (): Promise<void> => {
 }
 
 /** Starts a run of the release action in `actionDir` with `inputs` */
-const setUpRelease =
-  (actionDir: string, inputs: Record<string, string> = {}) =>
-  async (): Promise<void> => {
-    await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
-    await createGitHub()
-    await setUpAction(actionDir, { token: 'test-token', ...inputs })
-  }
+const setUpRelease = async (
+  actionDir: string,
+  inputs: Record<string, string> = {}
+): Promise<void> => {
+  await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
+  await createGitHub()
+  await setUpAction(actionDir, { token: 'test-token', ...inputs })
+}
 
 /** An action, and how to start a run of it that succeeds with a new mise */
 interface ActionUnderTest {
@@ -52,17 +53,17 @@ const actions: ActionUnderTest[] = [
   {
     name: 'release/plan',
     run: plan,
-    setUp: setUpRelease('release/plan')
+    setUp: async () => setUpRelease('release/plan')
   },
   {
     name: 'release/prepare',
     run: prepare,
-    setUp: setUpRelease('release/prepare', { package: 'web' })
+    setUp: async () => setUpRelease('release/prepare', { package: 'web' })
   },
   {
     name: 'release/draft',
     run: draft,
-    setUp: setUpRelease('release/draft')
+    setUp: async () => setUpRelease('release/draft')
   }
 ]
 
@@ -90,7 +91,7 @@ describe.each(actions)('$name', ({ run, setUp }) => {
     await run()
 
     expect(action().failure).toBe(
-      `mise 2026.12.7 is older than 2026.12.8, the oldest these actions support: pin a newer version on jdx/mise-action, or upgrade mise`
+      'mise 2026.12.7 is older than 2026.12.8, the oldest these actions support: pin a newer `version` input on jdx/mise-action, or upgrade mise'
     )
     expect(action().outputs).toStrictEqual({})
   })
@@ -119,7 +120,7 @@ describe.each(actions)('$name', ({ run, setUp }) => {
     await run()
 
     expect(action().failure).toBe(
-      'mise --version printed "mise: something went wrong", which starts with no version that these actions can read'
+      'mise --version printed "mise: something went wrong": expected it to start with a version such as 2026.12.8'
     )
     expect(action().outputs).toStrictEqual({})
   })

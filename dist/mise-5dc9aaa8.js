@@ -11,25 +11,28 @@ import { p as capture } from "./core-f6e0f9fe.js";
 */
 const minimumMiseVersion = "2026.12.8";
 /** The numbers of a version such as `2026.12.8` */
-const fieldsOf = (text) => text.split(".").map(Number);
+const fieldsOf = (text) => {
+	const [year = 0, month = 0, patch = 0] = text.split(".").map(Number);
+	return [
+		year,
+		month,
+		patch
+	];
+};
+const minimumFields = fieldsOf(minimumMiseVersion);
 /**
 * The version `output` starts with, such as `2026.12.8` in
 * `2026.12.8 macos-arm64 (2026-12-14)`, or null when it starts with none
 */
 const parseVersion = (output) => {
-	const [text = ""] = /^\d+\.\d+\.\d+(?=\s|$)/u.exec(output) ?? [];
-	return text === "" ? null : {
-		fields: fieldsOf(text),
-		text
-	};
+	const match = /^\d+\.\d+\.\d+(?=\s|$)/u.exec(output);
+	if (match === null) return null;
+	return match[0];
 };
-/**
-* Whether the version with `fields` comes before the one with `other`,
-* comparing the numbers field by field
-*/
+/** Whether version `fields` comes before `other`, year, then month, then patch */
 const isOlder = (fields, other) => {
 	const index = fields.findIndex((field, at) => field !== other[at]);
-	return index !== -1 && (fields[index] ?? 0) < (other[index] ?? 0);
+	return index !== -1 && fields[index] < other[index];
 };
 /** Whether the error is from running a command that isn't on PATH */
 const isMissingCommand = (error) => error instanceof Error && error.cause instanceof Error && "code" in error.cause && error.cause.code === "ENOENT";
@@ -43,8 +46,8 @@ const miseVersionOutput = async (dir) => {
 /** Fails, naming the fix, unless mise is on PATH and new enough */
 const checkMise = async (dir) => {
 	const output = await miseVersionOutput(dir);
-	const found = parseVersion(output);
-	if (found === null) throw new Error(`mise --version printed ${JSON.stringify(output)}, which starts with no version that these actions can read`);
-	if (isOlder(found.fields, fieldsOf(minimumMiseVersion))) throw new Error(`mise ${found.text} is older than ${minimumMiseVersion}, the oldest these actions support: pin a newer version on jdx/mise-action, or upgrade mise`);
+	const version = parseVersion(output);
+	if (version === null) throw new Error(`mise --version printed ${JSON.stringify(output)}: expected it to start with a version such as ${minimumMiseVersion}`);
+	if (isOlder(fieldsOf(version), minimumFields)) throw new Error(`mise ${version} is older than ${minimumMiseVersion}, the oldest these actions support: pin a newer \`version\` input on jdx/mise-action, or upgrade mise`);
 };
 export { checkMise as t };

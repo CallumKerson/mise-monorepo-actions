@@ -11,31 +11,33 @@ import { capture } from './exec.js'
  */
 const minimumMiseVersion = '2026.12.8'
 
-/** A calendar version, `YYYY.MM.PATCH`, and its three numbers */
-interface Version {
-  text: string
-  fields: number[]
-}
+/** A calendar version's three numbers: year, month and patch */
+type VersionFields = [number, number, number]
 
 /** The numbers of a version such as `2026.12.8` */
-const fieldsOf = (text: string): number[] => text.split('.').map(Number)
+const fieldsOf = (text: string): VersionFields => {
+  const [year = 0, month = 0, patch = 0] = text.split('.').map(Number)
+  return [year, month, patch]
+}
+
+const minimumFields = fieldsOf(minimumMiseVersion)
 
 /**
  * The version `output` starts with, such as `2026.12.8` in
  * `2026.12.8 macos-arm64 (2026-12-14)`, or null when it starts with none
  */
-const parseVersion = (output: string): Version | null => {
-  const [text = ''] = /^\d+\.\d+\.\d+(?=\s|$)/u.exec(output) ?? []
-  return text === '' ? null : { fields: fieldsOf(text), text }
+const parseVersion = (output: string): string | null => {
+  const match = /^\d+\.\d+\.\d+(?=\s|$)/u.exec(output)
+  if (match === null) {
+    return null
+  }
+  return match[0]
 }
 
-/**
- * Whether the version with `fields` comes before the one with `other`,
- * comparing the numbers field by field
- */
-const isOlder = (fields: number[], other: number[]): boolean => {
+/** Whether version `fields` comes before `other`, year, then month, then patch */
+const isOlder = (fields: VersionFields, other: VersionFields): boolean => {
   const index = fields.findIndex((field, at) => field !== other[at])
-  return index !== -1 && (fields[index] ?? 0) < (other[index] ?? 0)
+  return index !== -1 && fields[index] < other[index]
 }
 
 /** Whether the error is from running a command that isn't on PATH */
@@ -64,15 +66,15 @@ const miseVersionOutput = async (dir: string): Promise<string> => {
 /** Fails, naming the fix, unless mise is on PATH and new enough */
 const checkMise = async (dir: string): Promise<void> => {
   const output = await miseVersionOutput(dir)
-  const found = parseVersion(output)
-  if (found === null) {
+  const version = parseVersion(output)
+  if (version === null) {
     throw new Error(
-      `mise --version printed ${JSON.stringify(output)}, which starts with no version that these actions can read`
+      `mise --version printed ${JSON.stringify(output)}: expected it to start with a version such as ${minimumMiseVersion}`
     )
   }
-  if (isOlder(found.fields, fieldsOf(minimumMiseVersion))) {
+  if (isOlder(fieldsOf(version), minimumFields)) {
     throw new Error(
-      `mise ${found.text} is older than ${minimumMiseVersion}, the oldest these actions support: pin a newer version on jdx/mise-action, or upgrade mise`
+      `mise ${version} is older than ${minimumMiseVersion}, the oldest these actions support: pin a newer \`version\` input on jdx/mise-action, or upgrade mise`
     )
   }
 }
