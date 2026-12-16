@@ -16701,10 +16701,18 @@ function error(message, properties = {}) {
 	issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
+* Adds a warning issue
+* @param message warning issue message. Errors will be converted to string via toString()
+* @param properties optional properties to add to the annotation.
+*/
+function warning(message, properties = {}) {
+	issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
+/**
 * Writes info to log with console.log.
 * @param message info message
 */
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-export { setOutput as a, require_tunnel as c, splitTaskName as d, capture as f, __toESM as h, setFailed as i, dependenciesOf as l, __require as m, getInput as n, summary as o, __commonJSMin as p, info as r, require_undici as s, getBooleanInput as t, readWorkspace as u };
+export { setOutput as a, require_undici as c, readWorkspace as d, splitTaskName as f, __toESM as g, __require as h, setFailed as i, require_tunnel as l, __commonJSMin as m, getInput as n, warning as o, capture as p, info as r, summary as s, getBooleanInput as t, dependenciesOf as u };

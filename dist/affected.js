@@ -1,75 +1,7 @@
-import { a as setOutput, d as splitTaskName, f as capture, i as setFailed, n as getInput, o as summary, r as info, t as getBooleanInput, u as readWorkspace } from "./core-f6e0f9fe.js";
+import { a as setOutput, d as readWorkspace, f as splitTaskName, i as setFailed, n as getInput, p as capture, r as info, s as summary, t as getBooleanInput } from "./core-f6e0f9fe.js";
+import { a as isShallow, i as fullRunRevisions, n as commitOf, o as mergeBase, r as filesChangedSince, t as allFiles } from "./git-2ea47508.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-// src/git.ts
-/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-/** Git config for commit-tree, which needs an identity a runner doesn't have */
-const identity = [
-	"-c",
-	"user.name=mise-monorepo-actions",
-	"-c",
-	"user.email=mise-monorepo-actions@invalid",
-	"-c",
-	"commit.gpgSign=false"
-];
-/**
-* A base and head between which every file in `HEAD`'s tree was added: two
-* unreferenced commits, one with an empty tree and one with `HEAD`'s tree, as
-* mise's `--affected` has no "everything" mode
-*/
-const fullRunRevisions = async (dir) => {
-	const commitTree = async (...args) => (await capture("git", [
-		...identity,
-		"commit-tree",
-		...args
-	], { cwd: dir })).trim();
-	const base = await commitTree(emptyTree, "-m", "Nothing");
-	return {
-		base,
-		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
-	};
-};
-/** The lines of git's output, empty ones dropped */
-const lines = async (dir, ...args) => (await capture("git", args, { cwd: dir })).split("\n").filter((line) => line !== "");
-/**
-* The merge base of `ref` and HEAD, or empty when `ref` is missing or they
-* share no history
-*/
-const mergeBase = async (dir, ref) => {
-	try {
-		return (await capture("git", [
-			"merge-base",
-			ref,
-			"HEAD"
-		], { cwd: dir })).trim();
-	} catch {
-		return "";
-	}
-};
-/**
-* The SHA of the commit `revision` names in the clone, or empty when there is
-* none. `revision` is never read as an option, even when it starts with `-`.
-*/
-const commitOf = async (dir, revision) => {
-	try {
-		return (await capture("git", [
-			"rev-parse",
-			"--verify",
-			"--quiet",
-			"--end-of-options",
-			`${revision}^{commit}`
-		], { cwd: dir })).trim();
-	} catch {
-		return "";
-	}
-};
-/** The files that differ between `base` and HEAD, sorted */
-const filesChangedSince = async (dir, base) => lines(dir, "-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD");
-/** Every file in HEAD, sorted */
-const allFiles = async (dir) => lines(dir, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD");
-/** Whether the clone in `dir` is shallow */
-const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], { cwd: dir })).trim() === "true";
 // affected/planner.ts
 /**
 * The affected planner: which projects a change affects, as a job matrix

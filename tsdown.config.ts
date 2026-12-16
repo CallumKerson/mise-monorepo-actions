@@ -11,7 +11,8 @@ export default defineConfig({
   // One named entry per action; each action.yml points at its entry
   entry: {
     affected: 'affected/index.ts',
-    'release-plan': 'release/plan/index.ts'
+    'release-plan': 'release/plan/index.ts',
+    'release-prepare': 'release/prepare/index.ts'
   },
   // Keep dist/<action>.js rather than .mjs
   fixedExtension: false,

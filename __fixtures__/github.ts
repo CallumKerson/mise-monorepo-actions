@@ -17,6 +17,7 @@ import {
 } from 'node:http'
 import { onTestFinished, vi } from 'vitest'
 import type { AddressInfo } from 'node:net'
+import { createHash } from 'node:crypto'
 
 interface FakePullRequest {
   number: number
@@ -45,6 +46,21 @@ interface FakeRelease {
   latest: boolean
 }
 
+/**
+ * A commit made through `createCommitOnBranch`, as the changes it makes to
+ * its parent. Commits the fake didn't make, such as the default branch's
+ * head, have no entry.
+ */
+interface FakeCommit {
+  parent: string
+  message: string
+  /** Each file added or changed, and its contents as UTF-8 */
+  additions: Record<string, string>
+  deletions: string[]
+  /** Whether GitHub signed it, as it signs every API commit */
+  signed: boolean
+}
+
 interface FakeRepository {
   owner: string
   name: string
@@ -52,8 +68,14 @@ interface FakeRepository {
   /** The token every request must carry */
   token: string
   pullRequests: FakePullRequest[]
-  /** Each ref, such as `heads/main` or `tags/web-v1.0.0`, and its commit SHA */
+  /**
+   * Each ref, such as `heads/main` or `tags/web-v1.0.0`, and its commit SHA.
+   * The default branch starts at a made-up commit; set it to a fixture's
+   * commit when the test needs one.
+   */
   refs: Map<string, string>
+  /** The commits the fake made, by SHA */
+  commits: Map<string, FakeCommit>
   releases: FakeRelease[]
 }
 
@@ -109,6 +131,21 @@ const page = (items: unknown[], { url }: Request): Reply => {
   }
 }
 
+/** A JSON error reply, as GitHub's REST API gives */
+const failure = (status: number, message: string): Reply => ({
+  json: { message },
+  status
+})
+
+/** Git's blob SHA for `contents`, as `git hash-object` gives */
+const blobSha = (contents: string): string => {
+  const bytes = Buffer.from(contents)
+  return createHash('sha1')
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest('hex')
+}
+
 const pullRequestJson = (
   repository: FakeRepository,
   pullRequest: FakePullRequest
@@ -117,7 +154,8 @@ const pullRequestJson = (
   body: pullRequest.body,
   head: {
     label: `${repository.owner}:${pullRequest.head}`,
-    ref: pullRequest.head
+    ref: pullRequest.head,
+    sha: repository.refs.get(`heads/${pullRequest.head}`) ?? null
   },
   html_url: `https://github.com/${repository.owner}/${repository.name}/pull/${pullRequest.number}`,
   merge_commit_sha: pullRequest.mergeCommitSha,
@@ -169,15 +207,231 @@ const listReleases: Handler = (repository, request) =>
     request
   )
 
+/** POST /repos/{owner}/{repo}/pulls */
+const createPullRequest: Handler = (repository, { body }) => {
+  const { base, body: text = '', head, title } = body as Record<string, string>
+  if (!repository.refs.has(`heads/${head}`)) {
+    return failure(422, `Validation Failed: head ${head} doesn't exist`)
+  }
+  if (
+    repository.pullRequests.some(
+      (pullRequest) => pullRequest.head === head && pullRequest.state === 'open'
+    )
+  ) {
+    return failure(422, `A pull request already exists for ${head}`)
+  }
+  const created: FakePullRequest = {
+    base,
+    body: text,
+    head,
+    inMergeQueue: false,
+    mergeCommitSha: null,
+    mergedAt: null,
+    number: repository.pullRequests.length + 1,
+    state: 'open',
+    title
+  }
+  repository.pullRequests.push(created)
+  return { json: pullRequestJson(repository, created), status: 201 }
+}
+
+/** GET /repos/{owner}/{repo} */
+const getRepository: Handler = (repository) => ({
+  json: {
+    default_branch: repository.defaultBranch,
+    full_name: `${repository.owner}/${repository.name}`,
+    name: repository.name,
+    owner: { login: repository.owner }
+  },
+  status: 200
+})
+
+const refJson = (ref: string, sha: string): object => ({
+  object: { sha, type: 'commit' },
+  ref: `refs/${ref}`
+})
+
+/** GET /repos/{owner}/{repo}/git/ref/{ref} */
+const getRef: Handler = (repository, { params }) => {
+  const sha = repository.refs.get(params.ref ?? '')
+  return sha === undefined
+    ? failure(404, 'Not Found')
+    : { json: refJson(params.ref ?? '', sha), status: 200 }
+}
+
+/** POST /repos/{owner}/{repo}/git/refs */
+const createRef: Handler = (repository, { body }) => {
+  const { ref = '', sha = '' } = body as Record<string, string>
+  const name = ref.replace(/^refs\//u, '')
+  if (repository.refs.has(name)) {
+    return failure(422, 'Reference already exists')
+  }
+  repository.refs.set(name, sha)
+  return { json: refJson(name, sha), status: 201 }
+}
+
+/** PATCH /repos/{owner}/{repo}/git/refs/{ref}, forced or not */
+const updateRef: Handler = (repository, { body, params }) => {
+  const { force = false, sha } = body as { force?: boolean; sha: string }
+  const name = params.ref ?? ''
+  const current = repository.refs.get(name)
+  if (current === undefined) {
+    return failure(422, 'Reference does not exist')
+  }
+  if (!force && repository.commits.get(sha)?.parent !== current) {
+    return failure(422, 'Update is not a fast forward')
+  }
+  repository.refs.set(name, sha)
+  return { json: refJson(name, sha), status: 200 }
+}
+
+/** The SHA a revision names: a branch, or a commit SHA as it is */
+const revisionSha = (repository: FakeRepository, revision: string): string =>
+  repository.refs.get(`heads/${revision}`) ?? revision
+
+/** The commit and its ancestors the fake knows, newest first */
+const history = (repository: FakeRepository, sha: string): string[] => {
+  const commits = [sha]
+  let commit = repository.commits.get(sha)
+  while (commit !== undefined) {
+    commits.push(commit.parent)
+    commit = repository.commits.get(commit.parent)
+  }
+  return commits
+}
+
+/**
+ * The files `head` changes since its merge base with `base`, each with its
+ * contents, or null when it deletes the file
+ */
+const changesSince = (
+  repository: FakeRepository,
+  base: string,
+  head: string
+): Map<string, string | null> => {
+  const ancestors = new Set(history(repository, base))
+  const own = history(repository, head).filter((sha) => !ancestors.has(sha))
+  const files = new Map<string, string | null>()
+  for (const sha of own.toReversed()) {
+    const commit = repository.commits.get(sha)
+    for (const [file, contents] of Object.entries(commit?.additions ?? {})) {
+      files.set(file, contents)
+    }
+    for (const file of commit?.deletions ?? []) {
+      files.set(file, null)
+    }
+  }
+  return files
+}
+
+/** The most files GitHub's compare API lists */
+const compareFileLimit = 300
+
+/**
+ * GET /repos/{owner}/{repo}/compare/{base}...{head}: the files `head` changes
+ * since its merge base with `base`, as GitHub lists them: at most 300. A file
+ * the fake deletes counts as removed, any other as modified.
+ */
+const compare: Handler = (repository, { params }) => {
+  const [base = '', head = ''] = (params.basehead ?? '').split('...')
+  const files = [
+    ...changesSince(
+      repository,
+      revisionSha(repository, base),
+      revisionSha(repository, head)
+    )
+  ].map(([filename, contents]) =>
+    contents === null
+      ? { filename, sha: '0'.repeat(40), status: 'removed' }
+      : { filename, sha: blobSha(contents), status: 'modified' }
+  )
+  return { json: { files: files.slice(0, compareFileLimit) }, status: 200 }
+}
+
+/** The pattern for a REST path under the repository, such as `/pulls` */
+const repositoryPath = (rest: string): RegExp =>
+  new RegExp(`^/repos/(?<owner>[^/]+)/(?<repo>[^/]+)${rest}$`, 'u')
+
 /** REST routes: method, path pattern with named groups, and handler */
 const routes: [string, RegExp, Handler][] = [
-  [
-    'GET',
-    /^\/repos\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/pulls$/u,
-    listPullRequests
-  ],
-  ['GET', /^\/repos\/(?<owner>[^/]+)\/(?<repo>[^/]+)\/releases$/u, listReleases]
+  ['GET', repositoryPath(''), getRepository],
+  ['GET', repositoryPath('/pulls'), listPullRequests],
+  ['POST', repositoryPath('/pulls'), createPullRequest],
+  ['GET', repositoryPath('/releases'), listReleases],
+  ['GET', repositoryPath('/git/ref/(?<ref>.+)'), getRef],
+  ['POST', repositoryPath('/git/refs'), createRef],
+  ['PATCH', repositoryPath('/git/refs/(?<ref>.+)'), updateRef],
+  ['GET', repositoryPath('/compare/(?<basehead>.+)'), compare]
 ]
+
+/** A GraphQL reply with errors, as GitHub gives them: status 200, no data */
+const graphqlErrors = (message: string): Reply => ({
+  json: { data: null, errors: [{ message, type: 'UNPROCESSABLE' }] },
+  status: 200
+})
+
+interface CommitInput {
+  branch: { repositoryNameWithOwner: string; branchName: string }
+  expectedHeadOid: string
+  message: { headline: string; body?: string }
+  fileChanges?: {
+    additions?: { path: string; contents: string }[]
+    deletions?: { path: string }[]
+  }
+}
+
+/** The SHA of the fake's next commit, unique within a run */
+const nextSha = (repository: FakeRepository, input: CommitInput): string =>
+  createHash('sha1')
+    .update(`${repository.commits.size} ${JSON.stringify(input)}`)
+    .digest('hex')
+
+/**
+ * The createCommitOnBranch mutation: appends a signed commit to an existing
+ * branch, refusing when the branch's head isn't `expectedHeadOid`
+ */
+const commitOnBranch = (
+  repository: FakeRepository,
+  variables: Record<string, unknown>
+): Reply => {
+  const input = variables.input as CommitInput
+  const { branchName, repositoryNameWithOwner } = input.branch
+  if (repositoryNameWithOwner !== `${repository.owner}/${repository.name}`) {
+    return graphqlErrors(
+      `Could not resolve to a Repository ${repositoryNameWithOwner}`
+    )
+  }
+  const head = repository.refs.get(`heads/${branchName}`)
+  if (head === undefined) {
+    return graphqlErrors(`A ref named "${branchName}" doesn't exist`)
+  }
+  if (head !== input.expectedHeadOid) {
+    return graphqlErrors(
+      `Expected branch to point to "${input.expectedHeadOid}" but it did not`
+    )
+  }
+  const { additions = [], deletions = [] } = input.fileChanges ?? {}
+  const sha = nextSha(repository, input)
+  repository.commits.set(sha, {
+    additions: Object.fromEntries(
+      additions.map((file) => [
+        file.path,
+        Buffer.from(file.contents, 'base64').toString('utf8')
+      ])
+    ),
+    deletions: deletions.map((file) => file.path),
+    message: [input.message.headline, input.message.body ?? '']
+      .filter((part) => part !== '')
+      .join('\n\n'),
+    parent: head,
+    signed: true
+  })
+  repository.refs.set(`heads/${branchName}`, sha)
+  return {
+    json: { data: { createCommitOnBranch: { commit: { oid: sha } } } },
+    status: 200
+  }
+}
 
 /**
  * GraphQL operations, keyed by the operation name in the query, such as
@@ -186,7 +440,9 @@ const routes: [string, RegExp, Handler][] = [
 const operations: Record<
   string,
   (repository: FakeRepository, variables: Record<string, unknown>) => Reply
-> = {}
+> = {
+  Commit: (repository, variables) => commitOnBranch(repository, variables)
+}
 
 const graphql: Handler = (repository, { body }) => {
   const { query, variables = {} } = body as {
@@ -224,7 +480,12 @@ const route = (
   for (const [method, pattern, handler] of routes) {
     const match = pattern.exec(request.url.pathname)
     if (method === request.method && match !== null) {
-      const params = { ...match.groups }
+      const params = Object.fromEntries(
+        Object.entries(match.groups ?? {}).map(([key, value]) => [
+          key,
+          decodeURIComponent(value)
+        ])
+      )
       if (
         params.owner !== repository.owner ||
         params.repo !== repository.name
@@ -279,11 +540,12 @@ const createGitHub = async ({
   token?: string
 } = {}): Promise<FakeGitHub> => {
   const repository: FakeRepository = {
+    commits: new Map(),
     defaultBranch: 'main',
     name,
     owner,
     pullRequests: [],
-    refs: new Map(),
+    refs: new Map([['heads/main', 'a'.repeat(40)]]),
     releases: [],
     token
   }
@@ -348,4 +610,10 @@ const createGitHub = async ({
 }
 
 export { createGitHub }
-export type { FakeGitHub, FakePullRequest, FakeRelease, FakeRepository }
+export type {
+  FakeCommit,
+  FakeGitHub,
+  FakePullRequest,
+  FakeRelease,
+  FakeRepository
+}
