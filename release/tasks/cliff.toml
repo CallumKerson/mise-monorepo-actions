@@ -1,12 +1,11 @@
 [changelog]
 body = """
 ## {{ version }}
-
 {% for group, entries in commits | group_by(attribute="group") %}
 ### {{ group }}
 {% for commit in entries %}
 - {{ commit.message | split(pat="\n") | first | trim }}{% if commit.breaking %} (breaking){% endif %}
-{% endfor %}
+{%- endfor %}
 {% endfor %}
 """
 trim = true
