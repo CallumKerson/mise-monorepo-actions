@@ -28,6 +28,9 @@ env:
   # so a root file change (a linter config, a tool version, the lockfile) plans
   # the root and every package (.config/mise.ci.toml)
   MISE_ENV: ci
+  # Installing a tool the lockfile doesn't cover fails, instead of writing
+  # the new entry into .config/mise.lock
+  MISE_LOCKED: "1"
 
 jobs:
   plan:
