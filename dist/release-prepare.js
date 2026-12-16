@@ -1,4 +1,4 @@
-import { _ as readPackages, d as openPullRequest, f as openReleasePullRequest, i as defaultBranchHead, l as holdsRelease, m as updateReleasePullRequest, n as connect, s as findPendingRelease, t as SkipReleaseError, u as isInMergeQueue } from "./release-pull-requests-8e377e85.js";
+import { _ as readPackages, c as holdsRelease, d as openReleasePullRequest, l as isInMergeQueue, m as updateReleasePullRequest, n as connect, o as findPendingRelease, p as releaseBaseHead, t as SkipReleaseError, u as openPullRequest } from "./release-pull-requests-8e377e85.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-086bf509.js";
 import { a as isClean, c as workingTreeChanges, n as commitOf } from "./git-2ea47508.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-f6e0f9fe.js";
@@ -92,10 +92,19 @@ const updateRelease = async (github, pkg, { open, release }) => {
 };
 /**
 * Updates the open release pull request to hold `release`, unless it already
-* does or is in a merge queue
+* does, has been retargeted to a new default branch or is in a merge queue
 */
 const revisitRelease = async (github, pkg, { open, release }) => {
 	const { version } = release;
+	const skip = (reason) => {
+		warning(`${pkg.name}: skipped, as ${reason}`);
+		return {
+			operation: "skipped",
+			pullRequest: open,
+			version
+		};
+	};
+	if (open.base !== release.base.branch) return skip("the default branch changed during preparation");
 	if (await holdsRelease(github, pkg, {
 		pullRequest: open,
 		release
@@ -107,14 +116,7 @@ const revisitRelease = async (github, pkg, { open, release }) => {
 			version
 		};
 	}
-	if (await isInMergeQueue(github, open)) {
-		warning(`${pkg.name}: skipped, as pull request #${open.number} is in a merge queue`);
-		return {
-			operation: "skipped",
-			pullRequest: open,
-			version
-		};
-	}
+	if (await isInMergeQueue(github, open)) return skip(`pull request #${open.number} is in a merge queue`);
 	return updateRelease(github, pkg, {
 		open,
 		release
@@ -128,7 +130,7 @@ const revisitRelease = async (github, pkg, { open, release }) => {
 */
 const proposeRelease = async (preparer, pkg, version) => {
 	const { github } = preparer;
-	const base = await defaultBranchHead(github);
+	const base = await releaseBaseHead(github);
 	if (await commitOf(preparer.settings.dir, "HEAD") !== base.sha) {
 		warning(`${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push prepares the release`);
 		return {

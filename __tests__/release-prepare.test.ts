@@ -381,7 +381,11 @@ describe('release/prepare', () => {
   })
 
   describe('with an open release pull request', () => {
-    it.each(['push', 'default branch switch'])(
+    it.each([
+      'push',
+      'default branch switch',
+      'default branch switch with retarget'
+    ])(
       'leaves the branch and pull request untouched after a %s during preparation',
       async (change) => {
         expect.hasAssertions()
@@ -389,7 +393,7 @@ describe('release/prepare', () => {
         const { github, repo } = await webMonorepo()
         const head = 'b'.repeat(40)
         github.repository.refs.set('heads/release/web', head)
-        github.addPullRequest({
+        const open = github.addPullRequest({
           body: 'Original notes',
           head: 'release/web',
           title: 'chore(release): web v1.1.1'
@@ -401,6 +405,9 @@ describe('release/prepare', () => {
           } else {
             github.repository.defaultBranch = 'trunk'
             github.repository.refs.set('heads/trunk', checkout)
+            if (change === 'default branch switch with retarget') {
+              open.base = 'trunk'
+            }
           }
         }
         await setUpAction('release/prepare', {

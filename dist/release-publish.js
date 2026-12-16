@@ -1,4 +1,4 @@
-import { c as findRelease, n as connect, p as publishRelease } from "./release-pull-requests-8e377e85.js";
+import { f as publishRelease, n as connect, s as findRelease } from "./release-pull-requests-8e377e85.js";
 import { a as setOutput, i as setFailed, n as getInput, r as info } from "./core-f6e0f9fe.js";
 // release/publish/main.ts
 /**

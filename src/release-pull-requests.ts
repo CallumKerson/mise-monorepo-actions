@@ -47,6 +47,10 @@ interface PullRequest {
   headSha: string
 }
 
+interface OpenPullRequest extends PullRequest {
+  base: string
+}
+
 /** A release pull request as `prepare-release` would have it */
 interface ProposedRelease {
   /** The default branch and commit the files were prepared against */
@@ -230,10 +234,11 @@ const findPendingRelease = async (
  * would also change any pull request using the same head with another base.
  */
 const openPullRequest = async (
-  { octokit, repository }: GitHub,
+  github: GitHub,
   pkg: Package,
   base: string
-): Promise<PullRequest | null> => {
+): Promise<OpenPullRequest | null> => {
+  const { octokit, repository } = github
   const branch = releaseBranch(pkg)
   const data = await octokit.paginate(octokit.rest.pulls.list, {
     head: `${repository.owner}:${branch}`,
@@ -241,15 +246,20 @@ const openPullRequest = async (
     repo: repository.name,
     state: 'open'
   })
-  const conflict = data.find((open) => open.base.ref !== base)
+  // A change of default branch may have retargeted the release pull request.
+  const expected = data.some((open) => open.base.ref !== base)
+    ? await defaultBranch(github)
+    : base
+  const conflict = data.find((open) => open.base.ref !== expected)
   if (conflict) {
     throw new Error(
-      `${branch} is the head of pull request #${conflict.number} into ${conflict.base.ref}, expected ${base}. Resolve the conflict before preparing this release.`
+      `${branch} is the head of pull request #${conflict.number} into ${conflict.base.ref}, expected ${expected}. Resolve the conflict before preparing this release.`
     )
   }
   return (
     data
       .map((open) => ({
+        base: open.base.ref,
         body: open.body ?? '',
         headSha: open.head.sha ?? '',
         mergeCommitSha: '',
@@ -275,7 +285,7 @@ const branchHead = async (
 }
 
 /** Prepare against the same branch used to find pending releases */
-const defaultBranchHead = async (github: GitHub): Promise<BranchHead> =>
+const releaseBaseHead = async (github: GitHub): Promise<BranchHead> =>
   branchHead(github, await releaseBase(github))
 
 /**
@@ -657,7 +667,6 @@ export {
   commitChanges,
   connect,
   createTag,
-  defaultBranchHead,
   draftRelease,
   findMergedRelease,
   findPendingRelease,
@@ -669,6 +678,7 @@ export {
   openReleasePullRequest,
   parseReleaseTitle,
   publishRelease,
+  releaseBaseHead,
   releaseBranch,
   releaseTitle,
   resetBranch,
@@ -678,6 +688,7 @@ export type {
   BranchHead,
   GitHub,
   MergedRelease,
+  OpenPullRequest,
   PendingRelease,
   ProposedRelease,
   PullRequest,

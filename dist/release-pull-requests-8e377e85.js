@@ -3784,7 +3784,8 @@ const findPendingRelease = async (github, pkg) => {
 * The package's open release pull request, or null. Resetting its branch
 * would also change any pull request using the same head with another base.
 */
-const openPullRequest = async ({ octokit, repository }, pkg, base) => {
+const openPullRequest = async (github, pkg, base) => {
+	const { octokit, repository } = github;
 	const branch = releaseBranch(pkg);
 	const data = await octokit.paginate(octokit.rest.pulls.list, {
 		head: `${repository.owner}:${branch}`,
@@ -3792,9 +3793,11 @@ const openPullRequest = async ({ octokit, repository }, pkg, base) => {
 		repo: repository.name,
 		state: "open"
 	});
-	const conflict = data.find((open) => open.base.ref !== base);
-	if (conflict) throw new Error(`${branch} is the head of pull request #${conflict.number} into ${conflict.base.ref}, expected ${base}. Resolve the conflict before preparing this release.`);
+	const expected = data.some((open) => open.base.ref !== base) ? await defaultBranch(github) : base;
+	const conflict = data.find((open) => open.base.ref !== expected);
+	if (conflict) throw new Error(`${branch} is the head of pull request #${conflict.number} into ${conflict.base.ref}, expected ${expected}. Resolve the conflict before preparing this release.`);
 	return data.map((open) => ({
+		base: open.base.ref,
 		body: open.body ?? "",
 		headSha: open.head.sha ?? "",
 		mergeCommitSha: "",
@@ -3816,7 +3819,7 @@ const branchHead = async (github, branch) => {
 	};
 };
 /** Prepare against the same branch used to find pending releases */
-const defaultBranchHead = async (github) => branchHead(github, await releaseBase(github));
+const releaseBaseHead = async (github) => branchHead(github, await releaseBase(github));
 /**
 * Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
 * GitHub refuses to move it.
@@ -4087,4 +4090,4 @@ const publishRelease = async ({ octokit, repository }, release) => {
 		repo: repository.name
 	});
 };
-export { readPackages as _, draftRelease as a, findRelease as c, openPullRequest as d, openReleasePullRequest as f, parsePathsFormat as g, formatPaths as h, defaultBranchHead as i, holdsRelease as l, updateReleasePullRequest as m, connect as n, findMergedRelease as o, publishRelease as p, createTag as r, findPendingRelease as s, SkipReleaseError as t, isInMergeQueue as u, releaseTag as v, releaseTagPattern as y };
+export { readPackages as _, findMergedRelease as a, holdsRelease as c, openReleasePullRequest as d, publishRelease as f, parsePathsFormat as g, formatPaths as h, draftRelease as i, isInMergeQueue as l, updateReleasePullRequest as m, connect as n, findPendingRelease as o, releaseBaseHead as p, createTag as r, findRelease as s, SkipReleaseError as t, openPullRequest as u, releaseTag as v, releaseTagPattern as y };

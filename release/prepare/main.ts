@@ -5,16 +5,17 @@
 import {
   type BranchHead,
   type GitHub,
+  type OpenPullRequest,
   type ProposedRelease,
   type PullRequest,
   SkipReleaseError,
   connect,
-  defaultBranchHead,
   findPendingRelease,
   holdsRelease,
   isInMergeQueue,
   openPullRequest,
   openReleasePullRequest,
+  releaseBaseHead,
   updateReleasePullRequest
 } from '../../src/release-pull-requests.js'
 import { type Package, readPackages } from '../../src/packages.js'
@@ -149,23 +150,27 @@ const updateRelease = async (
 
 /**
  * Updates the open release pull request to hold `release`, unless it already
- * does or is in a merge queue
+ * does, has been retargeted to a new default branch or is in a merge queue
  */
 const revisitRelease = async (
   github: GitHub,
   pkg: Package,
-  { open, release }: { open: PullRequest; release: ProposedRelease }
+  { open, release }: { open: OpenPullRequest; release: ProposedRelease }
 ): Promise<Outcome> => {
   const { version } = release
+  const skip = (reason: string): Outcome => {
+    warning(`${pkg.name}: skipped, as ${reason}`)
+    return { operation: 'skipped', pullRequest: open, version }
+  }
+  if (open.base !== release.base.branch) {
+    return skip('the default branch changed during preparation')
+  }
   if (await holdsRelease(github, pkg, { pullRequest: open, release })) {
     info(`${pkg.name}: pull request #${open.number} already holds ${version}`)
     return { operation: 'unchanged', pullRequest: open, version }
   }
   if (await isInMergeQueue(github, open)) {
-    warning(
-      `${pkg.name}: skipped, as pull request #${open.number} is in a merge queue`
-    )
-    return { operation: 'skipped', pullRequest: open, version }
+    return skip(`pull request #${open.number} is in a merge queue`)
   }
   return updateRelease(github, pkg, { open, release })
 }
@@ -182,7 +187,7 @@ const proposeRelease = async (
   version: string
 ): Promise<Outcome> => {
   const { github } = preparer
-  const base = await defaultBranchHead(github)
+  const base = await releaseBaseHead(github)
   if ((await commitOf(preparer.settings.dir, 'HEAD')) !== base.sha) {
     warning(
       `${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push prepares the release`
