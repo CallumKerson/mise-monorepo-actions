@@ -1,0 +1,4 @@
+# Release jobs run the committed bundles. A pnpm install would add its output
+# to the version task's stdout on a fresh checkout.
+[deps]
+disable = ["pnpm"]

@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  MISE_ENV: release
+
 concurrency:
   group: release-main
   cancel-in-progress: false
