@@ -202,8 +202,10 @@ can still match an existing tag from a package that is no longer configured.
 
 `release/prepare` runs the package's `next-version` task, then its
 `prepare-release` task with `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL`
-set, and commits the files that task changed to `release/<name>` through the
-API, so GitHub signs the commit. The pull request is titled
+set, and commits the files that task changed through the API, so GitHub signs
+the commit. The commit's parent is the default branch's head, and
+`release/<name>` moves straight to it, so an open release pull request never
+loses its commits and GitHub never closes it. The pull request is titled
 `chore(release): <name> v<version>`, or `chore(release): v<version>` for the
 root package, and its body is whatever `prepare-release` prints. The checkout
 must match the default branch's head. Before writing to GitHub, the action
