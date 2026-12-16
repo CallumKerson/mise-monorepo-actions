@@ -189,10 +189,10 @@ const defaultBranchHead = async ({
   octokit,
   repository
 }: GitHub): Promise<BranchHead> => {
-  const owner = { owner: repository.owner, repo: repository.name }
-  const { data } = await octokit.rest.repos.get(owner)
+  const repo = { owner: repository.owner, repo: repository.name }
+  const { data } = await octokit.rest.repos.get(repo)
   const { data: ref } = await octokit.rest.git.getRef({
-    ...owner,
+    ...repo,
     ref: `heads/${data.default_branch}`
   })
   return { branch: data.default_branch, sha: ref.object.sha }
@@ -203,22 +203,22 @@ const resetBranch = async (
   { octokit, repository }: GitHub,
   { branch, sha }: BranchHead
 ): Promise<void> => {
-  const owner = { owner: repository.owner, repo: repository.name }
+  const repo = { owner: repository.owner, repo: repository.name }
   try {
-    await octokit.rest.git.getRef({ ...owner, ref: `heads/${branch}` })
+    await octokit.rest.git.getRef({ ...repo, ref: `heads/${branch}` })
   } catch (error: unknown) {
     if ((error as { status?: number }).status !== notFound) {
       throw error
     }
     await octokit.rest.git.createRef({
-      ...owner,
+      ...repo,
       ref: `refs/heads/${branch}`,
       sha
     })
     return
   }
   await octokit.rest.git.updateRef({
-    ...owner,
+    ...repo,
     force: true,
     ref: `heads/${branch}`,
     sha
@@ -282,18 +282,28 @@ const changeList = (changes: FileChanges): string[] =>
     ...changes.deletions.map((file) => `${file} -`)
   ].toSorted()
 
-/** The files `head` changes since its merge base with `base`, as a changeList */
+/** The most files GitHub's compare API lists; it leaves out any more */
+const compareFileLimit = 300
+
+/**
+ * The files `head` changes since its merge base with `base`, as a changeList,
+ * or null when they may be more than the compare API lists
+ */
 const changesBetween = async (
   { octokit, repository }: GitHub,
   base: string,
   head: string
-): Promise<string[]> => {
+): Promise<string[] | null> => {
   const { data } = await octokit.rest.repos.compareCommitsWithBasehead({
     basehead: `${base}...${head}`,
     owner: repository.owner,
     repo: repository.name
   })
-  return (data.files ?? [])
+  const files = data.files ?? []
+  if (files.length >= compareFileLimit) {
+    return null
+  }
+  return files
     .flatMap((file) => [
       ...(file.status === 'renamed' ? [`${file.previous_filename} -`] : []),
       file.status === 'removed'
@@ -323,7 +333,10 @@ const holdsRelease = async (
   }
   const base = await defaultBranchHead(github)
   const held = await changesBetween(github, base.sha, pullRequest.headSha)
-  return held.join('\n') === changeList(release.changes).join('\n')
+  // A list the compare API may have cut short can't show it holds the release
+  return (
+    held !== null && held.join('\n') === changeList(release.changes).join('\n')
+  )
 }
 
 /**

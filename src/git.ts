@@ -34,11 +34,15 @@ const fullRunRevisions = async (
   }
 }
 
-/** The lines of git's output, empty ones dropped */
-const lines = async (dir: string, ...args: string[]): Promise<string[]> =>
-  (await capture('git', args, { cwd: dir }))
-    .split('\n')
-    .filter((line) => line !== '')
+/** The paths git prints with `-z`, NUL-separated and unquoted */
+const paths = async (dir: string, ...args: string[]): Promise<string[]> =>
+  (
+    await capture('git', ['-c', 'core.quotePath=false', ...args, '-z'], {
+      cwd: dir
+    })
+  )
+    .split('\0')
+    .filter((file) => file !== '')
 
 /**
  * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
@@ -82,20 +86,11 @@ const commitOf = async (dir: string, revision: string): Promise<string> => {
 const filesChangedSince = async (
   dir: string,
   base: string
-): Promise<string[]> =>
-  lines(dir, '-c', 'core.quotePath=false', 'diff', '--name-only', base, 'HEAD')
+): Promise<string[]> => paths(dir, 'diff', '--name-only', base, 'HEAD')
 
 /** Every file in HEAD, sorted */
 const allFiles = async (dir: string): Promise<string[]> =>
-  lines(
-    dir,
-    '-c',
-    'core.quotePath=false',
-    'ls-tree',
-    '-r',
-    '--name-only',
-    'HEAD'
-  )
+  paths(dir, 'ls-tree', '-r', '--name-only', 'HEAD')
 
 /** Whether the clone in `dir` is shallow */
 const isShallow = async (dir: string): Promise<boolean> =>
@@ -111,20 +106,17 @@ interface FileChanges {
   deletions: string[]
 }
 
-/** The paths git prints with `-z`, NUL-separated */
-const paths = async (dir: string, ...args: string[]): Promise<string[]> =>
-  (await capture('git', ['-c', 'core.quotePath=false', ...args, '-z'], dir))
-    .split('\0')
-    .filter((file) => file !== '')
-
 /**
  * The files in `dir`'s working tree that differ from HEAD, staged or not,
- * plus untracked files git doesn't ignore, sorted by path
+ * plus untracked files git doesn't ignore, sorted by path. A rename is a
+ * deletion and an addition. Only contents count: the commit API can't set a
+ * file's mode, so a symlink is committed as a file holding its target's
+ * contents, and an exec bit, added or removed, is lost.
  */
 const workingTreeChanges = async (dir: string): Promise<FileChanges> => {
   const [changed, untracked] = await Promise.all([
-    paths(dir, 'diff', '--name-only', 'HEAD'),
-    paths(dir, 'ls-files', '--others', '--exclude-standard')
+    paths(dir, 'diff', '--name-only', '--no-renames', 'HEAD'),
+    paths(dir, 'ls-files', '--others', '--exclude-standard', '--full-name')
   ])
   const files = [...new Set([...changed, ...untracked])].toSorted()
   const read = await Promise.all(

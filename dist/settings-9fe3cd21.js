@@ -1,4 +1,4 @@
-import { c as require_tunnel, f as capture, h as __toESM, l as dependenciesOf, n as getInput, p as __commonJSMin, s as require_undici } from "./core-f6e0f9fe.js";
+import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, n as getInput, p as capture, u as dependenciesOf } from "./core-f6e0f9fe.js";
 import path from "node:path";
 import { EOL } from "os";
 import { existsSync, readFileSync } from "fs";
@@ -3742,13 +3742,13 @@ const openPullRequest = async ({ octokit, repository }, pkg) => {
 };
 /** The repository's default branch and its head commit */
 const defaultBranchHead = async ({ octokit, repository }) => {
-	const owner = {
+	const repo = {
 		owner: repository.owner,
 		repo: repository.name
 	};
-	const { data } = await octokit.rest.repos.get(owner);
+	const { data } = await octokit.rest.repos.get(repo);
 	const { data: ref } = await octokit.rest.git.getRef({
-		...owner,
+		...repo,
 		ref: `heads/${data.default_branch}`
 	});
 	return {
@@ -3758,26 +3758,26 @@ const defaultBranchHead = async ({ octokit, repository }) => {
 };
 /** Points `branch` at `sha`, creating it or force-moving it */
 const resetBranch = async ({ octokit, repository }, { branch, sha }) => {
-	const owner = {
+	const repo = {
 		owner: repository.owner,
 		repo: repository.name
 	};
 	try {
 		await octokit.rest.git.getRef({
-			...owner,
+			...repo,
 			ref: `heads/${branch}`
 		});
 	} catch (error) {
 		if (error.status !== notFound) throw error;
 		await octokit.rest.git.createRef({
-			...owner,
+			...repo,
 			ref: `refs/heads/${branch}`,
 			sha
 		});
 		return;
 	}
 	await octokit.rest.git.updateRef({
-		...owner,
+		...repo,
 		force: true,
 		ref: `heads/${branch}`,
 		sha
@@ -3817,14 +3817,21 @@ const blobSha = (contents) => createHash("sha1").update(`blob ${contents.length}
 * so two sets of changes compare as strings
 */
 const changeList = (changes) => [...changes.additions.map((file) => `${file.path} ${blobSha(file.contents)}`), ...changes.deletions.map((file) => `${file} -`)].toSorted();
-/** The files `head` changes since its merge base with `base`, as a changeList */
+/** The most files GitHub's compare API lists; it leaves out any more */
+const compareFileLimit = 300;
+/**
+* The files `head` changes since its merge base with `base`, as a changeList,
+* or null when they may be more than the compare API lists
+*/
 const changesBetween = async ({ octokit, repository }, base, head) => {
 	const { data } = await octokit.rest.repos.compareCommitsWithBasehead({
 		basehead: `${base}...${head}`,
 		owner: repository.owner,
 		repo: repository.name
 	});
-	return (data.files ?? []).flatMap((file) => [...file.status === "renamed" ? [`${file.previous_filename} -`] : [], file.status === "removed" ? `${file.filename} -` : `${file.filename} ${file.sha}`]).toSorted();
+	const files = data.files ?? [];
+	if (files.length >= compareFileLimit) return null;
+	return files.flatMap((file) => [...file.status === "renamed" ? [`${file.previous_filename} -`] : [], file.status === "removed" ? `${file.filename} -` : `${file.filename} ${file.sha}`]).toSorted();
 };
 /**
 * Whether the open release pull request already holds the release: the same
@@ -3833,7 +3840,8 @@ const changesBetween = async ({ octokit, repository }, base, head) => {
 const holdsRelease = async (github, pkg, { pullRequest, release }) => {
 	if (pullRequest.title !== releaseTitle(pkg, release.version) || pullRequest.body !== release.body) return false;
 	const base = await defaultBranchHead(github);
-	return (await changesBetween(github, base.sha, pullRequest.headSha)).join("\n") === changeList(release.changes).join("\n");
+	const held = await changesBetween(github, base.sha, pullRequest.headSha);
+	return held !== null && held.join("\n") === changeList(release.changes).join("\n");
 };
 /**
 * Opens the package's release pull request: points `release/<name>` at the
@@ -3920,4 +3928,4 @@ const readReleaseInputs = () => ({
 	prepareReleaseTask: getInput("prepare-release-task", { required: true }),
 	token: getInput("token", { required: true })
 });
-export { holdsRelease as a, readPackages as c, findPendingRelease as i, runReleaseTask as n, openPullRequest as o, connect as r, openReleasePullRequest as s, readReleaseInputs as t };
+export { findPendingRelease as a, openReleasePullRequest as c, defaultBranchHead as i, readPackages as l, runReleaseTask as n, holdsRelease as o, connect as r, openPullRequest as s, readReleaseInputs as t };

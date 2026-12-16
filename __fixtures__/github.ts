@@ -324,10 +324,13 @@ const changesSince = (
   return files
 }
 
+/** The most files GitHub's compare API lists */
+const compareFileLimit = 300
+
 /**
  * GET /repos/{owner}/{repo}/compare/{base}...{head}: the files `head` changes
- * since its merge base with `base`, as GitHub lists them. A file the fake
- * deletes counts as removed, any other as modified.
+ * since its merge base with `base`, as GitHub lists them: at most 300. A file
+ * the fake deletes counts as removed, any other as modified.
  */
 const compare: Handler = (repository, { params }) => {
   const [base = '', head = ''] = (params.basehead ?? '').split('...')
@@ -342,7 +345,7 @@ const compare: Handler = (repository, { params }) => {
       ? { filename, sha: '0'.repeat(40), status: 'removed' }
       : { filename, sha: blobSha(contents), status: 'modified' }
   )
-  return { json: { files }, status: 200 }
+  return { json: { files: files.slice(0, compareFileLimit) }, status: 200 }
 }
 
 /** The pattern for a REST path under the repository, such as `/pulls` */

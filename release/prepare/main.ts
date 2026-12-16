@@ -7,6 +7,7 @@ import {
   type ProposedRelease,
   type PullRequest,
   connect,
+  defaultBranchHead,
   findPendingRelease,
   holdsRelease,
   openPullRequest,
@@ -17,10 +18,10 @@ import {
   type ReleaseTaskSettings,
   runReleaseTask
 } from '../../src/release-tasks.js'
-import { getInput, info, setFailed, setOutput } from '@actions/core'
+import { commitOf, workingTreeChanges } from '../../src/git.js'
+import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
 import { readReleaseInputs } from '../settings.js'
 import { readWorkspace } from '../../src/workspace.js'
-import { workingTreeChanges } from '../../src/git.js'
 
 type Operation = 'created' | 'updated' | 'unchanged' | 'skipped'
 
@@ -48,8 +49,8 @@ const nothing: Outcome = {
 
 /** The package named `name`. Fails, naming the packages, when there is none */
 const findPackage = (packages: Package[], name: string): Package => {
-  const found = packages.find((pkg) => pkg.name === name) ?? null
-  if (found === null) {
+  const found = packages.find((pkg) => pkg.name === name)
+  if (!found) {
     throw new Error(
       `There is no package named ${name}; the packages are ${packages.map((pkg) => pkg.name).join(', ') || 'none'}`
     )
@@ -109,7 +110,9 @@ const revisitRelease = async (
 
 /**
  * Writes the release of `version` and opens its pull request, or revisits
- * the open one
+ * the open one. Skips it when the checkout isn't the default branch's head,
+ * so stale files never reach the pull request: the run for the newer push
+ * prepares the release instead.
  */
 const proposeRelease = async (
   preparer: Preparer,
@@ -117,6 +120,13 @@ const proposeRelease = async (
   version: string
 ): Promise<Outcome> => {
   const { github } = preparer
+  const base = await defaultBranchHead(github)
+  if ((await commitOf(preparer.settings.dir, 'HEAD')) !== base.sha) {
+    warning(
+      `${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push prepares the release`
+    )
+    return { operation: 'skipped', pullRequest: null, version }
+  }
   const release = await writeRelease(preparer, pkg, version)
   const open = await openPullRequest(github, pkg)
   return open === null
@@ -135,7 +145,7 @@ const preparePackage = async (
   const pending = await findPendingRelease(preparer.github, pkg)
   if (pending !== null) {
     info(
-      `${pkg.name}: nothing to do, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`
+      `${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`
     )
     return nothing
   }

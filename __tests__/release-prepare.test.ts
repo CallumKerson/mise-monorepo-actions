@@ -7,7 +7,9 @@ import { type FakeGitHub, createGitHub } from '../__fixtures__/github.js'
 import { type Monorepo, createMonorepo } from '../__fixtures__/monorepo.js'
 import { action, logged, setUpAction } from '../__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
+import path from 'node:path'
 import { run } from '../release/prepare/main.js'
+import { writeFile } from 'node:fs/promises'
 
 vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
 
@@ -88,6 +90,41 @@ describe('release/prepare', () => {
         signed: true
       })
       expect(logged('info')).toContain('web: opened pull request #1 for 1.2.0')
+    })
+
+    it('commits a staged rename as a deletion and an addition', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/web/OLD.md': 'old\n',
+        'apps/web/mise.toml': [
+          '[tasks.next-version]',
+          'run = "echo 1.2.0"',
+          '',
+          '[tasks.prepare-release]',
+          'run = "git mv OLD.md NEW.md"',
+          ''
+        ].join('\n')
+      })
+      const github = await createGitHub()
+      github.repository.refs.set(
+        'heads/main',
+        await repo.git('rev-parse', 'HEAD')
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(action().failure).toBeUndefined()
+      expect(github.repository.commits.get(head)).toMatchObject({
+        additions: { 'apps/web/NEW.md': 'old\n' },
+        deletions: ['apps/web/OLD.md']
+      })
     })
 
     it('resets a release branch left from an earlier release', async () => {
@@ -192,7 +229,32 @@ describe('release/prepare', () => {
       expect(github.repository.commits.size).toBe(0)
       await expect(repo.git('status', '--porcelain')).resolves.toBe('')
       expect(logged('info')).toContain(
-        'web: nothing to do, as web-v1.1.0 from pull request #1 has no release yet'
+        'web: skipped, as web-v1.1.0 from pull request #1 has no release yet'
+      )
+    })
+
+    it("when the checkout is behind the default branch's head", async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      github.repository.refs.set('heads/main', 'c'.repeat(40))
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'skipped',
+        'pull-request-number': '',
+        'pull-request-url': '',
+        version: '1.2.0'
+      })
+      expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+      expect(logged('warning')).toContain(
+        `web: skipped, as the checkout isn't main's head, ${'c'.repeat(40)}; the run for that push prepares the release`
       )
     })
 
@@ -227,6 +289,54 @@ describe('release/prepare', () => {
         'web: pull request #1 already holds 1.2.0'
       )
     })
+  })
+
+  it("doesn't take a pull request whose changes outgrow the compare API as holding the release", async () => {
+    expect.hasAssertions()
+
+    /*
+     * The first run writes 301 files; once `smaller` exists, a run writes
+     * only the first 300, which is all the compare API lists of the first
+     */
+    const repo = await createMonorepo({
+      'apps/web/.gitignore': 'smaller\n',
+      'apps/web/mise.toml': [
+        '[tasks.next-version]',
+        'run = "echo 1.2.0"',
+        '',
+        '[tasks.prepare-release]',
+        "run = '''",
+        'last=301',
+        'if [ -f smaller ]; then last=300; fi',
+        'for each in $(seq -w 1 "$last"); do echo "$each" > "file$each.txt"; done',
+        'echo Notes',
+        "'''",
+        ''
+      ].join('\n')
+    })
+    const github = await createGitHub()
+    github.repository.refs.set(
+      'heads/main',
+      await repo.git('rev-parse', 'HEAD')
+    )
+    await setUpAction('release/prepare', {
+      package: 'web',
+      token: 'test-token'
+    })
+    await run()
+    await repo.git('clean', '-fdq')
+    await writeFile(path.join(repo.dir, 'apps/web/smaller'), '')
+    await setUpAction('release/prepare', {
+      package: 'web',
+      token: 'test-token'
+    })
+
+    await run()
+
+    expect(logged('info')).not.toContain(
+      'web: pull request #1 already holds 1.2.0'
+    )
+    expect(action().failure).toMatch(/is out of date/u)
   })
 
   it('fails when there is no such package', async () => {

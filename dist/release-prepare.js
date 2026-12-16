@@ -1,6 +1,6 @@
-import { a as holdsRelease, c as readPackages, i as findPendingRelease, n as runReleaseTask, o as openPullRequest, r as connect, s as openReleasePullRequest, t as readReleaseInputs } from "./settings-9fe3cd21.js";
-import { a as setOutput, i as setFailed, n as getInput, r as info, u as readWorkspace } from "./core-f6e0f9fe.js";
-import { s as workingTreeChanges } from "./git-2ea47508.js";
+import { a as findPendingRelease, c as openReleasePullRequest, i as defaultBranchHead, l as readPackages, n as runReleaseTask, o as holdsRelease, r as connect, s as openPullRequest, t as readReleaseInputs } from "./settings-9fe3cd21.js";
+import { n as commitOf, s as workingTreeChanges } from "./git-2ea47508.js";
+import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-f6e0f9fe.js";
 // release/prepare/main.ts
 /**
 * The release/prepare action: opens or updates one package's release pull
@@ -13,8 +13,8 @@ const nothing = {
 };
 /** The package named `name`. Fails, naming the packages, when there is none */
 const findPackage = (packages, name) => {
-	const found = packages.find((pkg) => pkg.name === name) ?? null;
-	if (found === null) throw new Error(`There is no package named ${name}; the packages are ${packages.map((pkg) => pkg.name).join(", ") || "none"}`);
+	const found = packages.find((pkg) => pkg.name === name);
+	if (!found) throw new Error(`There is no package named ${name}; the packages are ${packages.map((pkg) => pkg.name).join(", ") || "none"}`);
 	return found;
 };
 /**
@@ -57,10 +57,21 @@ const revisitRelease = async (github, pkg, { open, release }) => {
 };
 /**
 * Writes the release of `version` and opens its pull request, or revisits
-* the open one
+* the open one. Skips it when the checkout isn't the default branch's head,
+* so stale files never reach the pull request: the run for the newer push
+* prepares the release instead.
 */
 const proposeRelease = async (preparer, pkg, version) => {
 	const { github } = preparer;
+	const base = await defaultBranchHead(github);
+	if (await commitOf(preparer.settings.dir, "HEAD") !== base.sha) {
+		warning(`${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push prepares the release`);
+		return {
+			operation: "skipped",
+			pullRequest: null,
+			version
+		};
+	}
 	const release = await writeRelease(preparer, pkg, version);
 	const open = await openPullRequest(github, pkg);
 	return open === null ? openRelease(github, pkg, release) : revisitRelease(github, pkg, {
@@ -75,7 +86,7 @@ const proposeRelease = async (preparer, pkg, version) => {
 const preparePackage = async (preparer, pkg) => {
 	const pending = await findPendingRelease(preparer.github, pkg);
 	if (pending !== null) {
-		info(`${pkg.name}: nothing to do, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`);
+		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`);
 		return nothing;
 	}
 	const version = await runReleaseTask(pkg, preparer.settings, { task: preparer.nextVersionTask });

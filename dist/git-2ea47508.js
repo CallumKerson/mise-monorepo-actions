@@ -1,4 +1,4 @@
-import { f as capture } from "./core-f6e0f9fe.js";
+import { p as capture } from "./core-f6e0f9fe.js";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 // src/git.ts
@@ -30,8 +30,13 @@ const fullRunRevisions = async (dir) => {
 		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
 	};
 };
-/** The lines of git's output, empty ones dropped */
-const lines = async (dir, ...args) => (await capture("git", args, { cwd: dir })).split("\n").filter((line) => line !== "");
+/** The paths git prints with `-z`, NUL-separated and unquoted */
+const paths = async (dir, ...args) => (await capture("git", [
+	"-c",
+	"core.quotePath=false",
+	...args,
+	"-z"
+], { cwd: dir })).split("\0").filter((file) => file !== "");
 /**
 * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
 * share no history
@@ -65,24 +70,20 @@ const commitOf = async (dir, revision) => {
 	}
 };
 /** The files that differ between `base` and HEAD, sorted */
-const filesChangedSince = async (dir, base) => lines(dir, "-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD");
+const filesChangedSince = async (dir, base) => paths(dir, "diff", "--name-only", base, "HEAD");
 /** Every file in HEAD, sorted */
-const allFiles = async (dir) => lines(dir, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD");
+const allFiles = async (dir) => paths(dir, "ls-tree", "-r", "--name-only", "HEAD");
 /** Whether the clone in `dir` is shallow */
 const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], { cwd: dir })).trim() === "true";
-/** The paths git prints with `-z`, NUL-separated */
-const paths = async (dir, ...args) => (await capture("git", [
-	"-c",
-	"core.quotePath=false",
-	...args,
-	"-z"
-], dir)).split("\0").filter((file) => file !== "");
 /**
 * The files in `dir`'s working tree that differ from HEAD, staged or not,
-* plus untracked files git doesn't ignore, sorted by path
+* plus untracked files git doesn't ignore, sorted by path. A rename is a
+* deletion and an addition. Only contents count: the commit API can't set a
+* file's mode, so a symlink is committed as a file holding its target's
+* contents, and an exec bit, added or removed, is lost.
 */
 const workingTreeChanges = async (dir) => {
-	const [changed, untracked] = await Promise.all([paths(dir, "diff", "--name-only", "HEAD"), paths(dir, "ls-files", "--others", "--exclude-standard")]);
+	const [changed, untracked] = await Promise.all([paths(dir, "diff", "--name-only", "--no-renames", "HEAD"), paths(dir, "ls-files", "--others", "--exclude-standard", "--full-name")]);
 	const files = [.../* @__PURE__ */ new Set([...changed, ...untracked])].toSorted();
 	const read = await Promise.all(files.map(async (file) => ({
 		contents: await readFile(path.join(dir, file)).catch((error) => {

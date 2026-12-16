@@ -13,10 +13,13 @@ that list as a matrix: one job per package, so a failure in one doesn't stop
 the others.
 
 `release/prepare` runs the package's `next-version` task, then its
-`prepare-release` task with `RELEASE_VERSION` set, and commits the files that
-task changed to `release/<name>` through the API, so GitHub signs the commit.
-The pull request is titled `chore(release): <name> v<version>`, and its body is
-whatever `prepare-release` prints.
+`prepare-release` task with `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL`
+set, and commits the files that task changed to `release/<name>` through the
+API, so GitHub signs the commit. The pull request is titled
+`chore(release): <name> v<version>`, or `chore(release): v<version>` for the
+root package, and its body is whatever `prepare-release` prints. When the
+checkout is no longer the default branch's head, it skips the package with a
+warning, as the run for the newer push prepares it.
 
 Pull requests and pushes made with the workflow's own `GITHUB_TOKEN` start no
 workflows, so give both actions a GitHub App's token: then the release pull

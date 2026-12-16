@@ -1,5 +1,5 @@
-import { c as readPackages, i as findPendingRelease, n as runReleaseTask, r as connect, t as readReleaseInputs } from "./settings-9fe3cd21.js";
-import { a as setOutput, i as setFailed, r as info, u as readWorkspace } from "./core-f6e0f9fe.js";
+import { a as findPendingRelease, l as readPackages, n as runReleaseTask, r as connect, t as readReleaseInputs } from "./settings-9fe3cd21.js";
+import { a as setOutput, d as readWorkspace, i as setFailed, r as info } from "./core-f6e0f9fe.js";
 // release/plan/main.ts
 /**
 * The release/plan action: lists the packages with something to release
