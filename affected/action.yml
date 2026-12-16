@@ -33,7 +33,8 @@ outputs:
   base:
     description: >-
       The revision the plan compared with: on a pull request, the merge base
-      with `origin/<base_ref>`. Empty on a full run
+      with `origin/<base_ref>`, or the commit the base input names. Empty on a
+      full run
   changed-files:
     description: >-
       The event's changes, as a JSON array of paths: a pull request's diff from

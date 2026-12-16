@@ -32,7 +32,7 @@ const describeRange = (range: Range): void => {
 }
 
 /** Plans the run for the monorepo at `dir` and sets the outputs */
-const plan = async (dir: string): Promise<void> => {
+const planAndOutput = async (dir: string): Promise<void> => {
   const [gateTask = 'test'] = readTaskNames()
   await checkPreconditions(dir)
   const range = await chooseRange(dir, {
@@ -50,7 +50,7 @@ const plan = async (dir: string): Promise<void> => {
 
 const run = async (): Promise<void> => {
   try {
-    await plan(process.env.GITHUB_WORKSPACE ?? process.cwd())
+    await planAndOutput(process.env.GITHUB_WORKSPACE ?? process.cwd())
   } catch (error: unknown) {
     setFailed(error instanceof Error ? error : String(error))
   }

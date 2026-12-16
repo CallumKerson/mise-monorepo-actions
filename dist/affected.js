@@ -16826,7 +16826,7 @@ const describeRange = (range) => {
 	info(range.base === "" ? `Full run: every project counts as changed, as ${range.reason}` : `Comparing with ${range.base}, ${range.reason}`);
 };
 /** Plans the run for the monorepo at `dir` and sets the outputs */
-const plan = async (dir) => {
+const planAndOutput = async (dir) => {
 	const [gateTask = "test"] = readTaskNames();
 	await checkPreconditions(dir);
 	const range = await chooseRange(dir, {
@@ -16843,7 +16843,7 @@ const plan = async (dir) => {
 };
 const run = async () => {
 	try {
-		await plan(process.env.GITHUB_WORKSPACE ?? process.cwd());
+		await planAndOutput(process.env.GITHUB_WORKSPACE ?? process.cwd());
 	} catch (error) {
 		setFailed(error instanceof Error ? error : String(error));
 	}
