@@ -1042,6 +1042,59 @@ describe('affected', () => {
     }
   )
 
+  describe('event changes', () => {
+    it.each([
+      ['pull_request', 'true'],
+      ['pull_request', 'false'],
+      ['push', 'true'],
+      ['push', 'false']
+    ])(
+      'includes rename and deletion paths on %s with diff.renames=%s',
+      async (event, renames) => {
+        expect.hasAssertions()
+
+        const repo = await createMonorepo({
+          'apps/web/change.go': 'package example',
+          'apps/web/gone.py': 'print("old")',
+          'apps/web/mise.toml': tasks('test'),
+          'apps/web/move.ts': 'export {}',
+          'docs/README.md': 'Docs'
+        })
+        const base =
+          event === 'pull_request'
+            ? await pullRequest(repo)
+            : await repo.git('rev-parse', 'HEAD')
+        if (event === 'push') {
+          await repo.event('push', { before: base })
+        }
+        await repo.git('config', 'diff.renames', renames)
+        await repo.git('mv', 'apps/web/move.ts', 'docs/move.ts')
+        await repo.git('mv', 'apps/web/change.go', 'apps/web/change.txt')
+        await repo.git('rm', 'apps/web/gone.py')
+        await repo.git('commit', '-m', 'refactor: move files')
+        // Use HEAD as the planning base, or override it with a full run. The
+        // Event diff must still describe the changes between base and HEAD.
+        await setUpAction('affected', { base: 'HEAD', full: renames })
+
+        await run()
+
+        expect(action().failure).toBeUndefined()
+        expect(changedFiles()).toStrictEqual([
+          'apps/web/change.go',
+          'apps/web/change.txt',
+          'apps/web/gone.py',
+          'apps/web/move.ts',
+          'docs/move.ts'
+        ])
+        expect(languages()).toStrictEqual([
+          'go',
+          'javascript-typescript',
+          'python'
+        ])
+      }
+    )
+  })
+
   describe('languages', () => {
     it("names the CodeQL languages of a pull request's changes", async () => {
       expect.hasAssertions()
