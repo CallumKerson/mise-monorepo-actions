@@ -17,7 +17,7 @@ does anything else, and fails naming the fix when mise is missing or too old.
 
 ## Affected CI
 
-Put this workflow in `.github/workflows/affected.yml`. Set `AFFECTED_SHA` to
+Put this workflow in `.github/workflows/affected.yml`. Replace the 40 zeroes with
 the full commit SHA of the affected release you use and put its version in
 the comment. This example uses `test` as the gate and `artefacts` as an optional
 extra.
@@ -31,10 +31,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       any: ${{ steps.plan.outputs.any }}
       matrix: ${{ steps.plan.outputs.matrix }}
@@ -48,7 +52,7 @@ jobs:
         with:
           version: '2026.12.8'
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/affected@AFFECTED_SHA  # affected-v0.1.0
+        uses: CallumKerson/mise-monorepo-actions/affected@0000000000000000000000000000000000000000  # affected-v0.1.0
         with:
           tasks: test artefacts
           # Optional if this file lists tools no test job needs:
@@ -58,6 +62,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.any == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     name: Test ${{ matrix.project-key }} (${{ matrix.ecosystems || 'custom' }})
     strategy:
       fail-fast: false
