@@ -21,9 +21,16 @@ the pull request's merge commit, then a draft release titled
 `<name> v<version>` (`v<version>`) with the pull request's body as its
 notes. A tag that is already at the merge commit is reused; one at another
 commit fails the action, as does a title that no longer reads as a release.
+It checks the tag of a draft made before too, and recreates a missing one.
 Its `releases` output lists each draft as `{package, version, tag, sha, url}`,
 drafts from earlier runs included, so your asset jobs can build from each tag
 and a rerun can finish a half-done release.
+
+`release/draft` finds the packages as `release/plan` and `release/prepare`
+do: every project that defines the `next-version` task is a package, and must
+define `prepare-release` too. If you rename those tasks, pass the same
+`next-version-task` and `prepare-release-task` inputs to all three. Draft
+reads them only to find the packages; it runs neither.
 
 `release/prepare` runs the package's `next-version` task, then its
 `prepare-release` task with `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL`
