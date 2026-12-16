@@ -110,6 +110,65 @@ describe('release/plan', () => {
     expect(logged('info')).toContain('api: nothing to release')
   })
 
+  it('reads each release page once and refreshes it on a new run', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({
+      'apps/api/mise.toml': releaseTasks('1.2.0'),
+      'apps/docs/mise.toml': releaseTasks('1.2.0'),
+      'apps/web/mise.toml': releaseTasks('1.2.0')
+    })
+    const github = await createGitHub()
+    for (const name of ['api', 'docs', 'web']) {
+      github.addPullRequest(
+        {
+          head: `release/${name}`,
+          title: `chore(release): ${name} v1.1.0`
+        },
+        { merged: true }
+      )
+    }
+    github.addRelease({ tagName: 'api-v1.1.0' })
+    for (let index = 0; index < 100; index += 1) {
+      github.addRelease({ draft: false, tagName: `archive-v1.0.${index}` })
+    }
+    github.addRelease({ draft: false, tagName: 'web-v1.1.0' })
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect({
+      failure: action().failure,
+      pages: github.repository.releaseListPages,
+      releases: releases()
+    }).toStrictEqual({
+      failure: undefined,
+      pages: [1, 2],
+      releases: [
+        { package: 'api', version: '1.2.0' },
+        { package: 'web', version: '1.2.0' }
+      ]
+    })
+
+    github.addRelease({ tagName: 'docs-v1.1.0' })
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect({
+      failure: action().failure,
+      pages: github.repository.releaseListPages,
+      releases: releases()
+    }).toStrictEqual({
+      failure: undefined,
+      pages: [1, 2, 1, 2],
+      releases: ['api', 'docs', 'web'].map((name) => ({
+        package: name,
+        version: '1.2.0'
+      }))
+    })
+  })
+
   describe('with a pending release', () => {
     it('leaves out only packages pending on the default branch', async () => {
       expect.hasAssertions()

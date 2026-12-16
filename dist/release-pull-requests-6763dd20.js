@@ -3716,20 +3716,30 @@ const formatPaths = (pkg, format) => {
 };
 // src/github/releases.ts
 /**
-* The release for `tag`, draft or published, or null. GitHub's lookup by tag
-* skips drafts, so this searches the list of releases.
+* Index both draft and published releases. GitHub's lookup by tag skips drafts.
 */
-const findRelease = async ({ octokit, repository }, tag) => {
-	return (await octokit.paginate(octokit.rest.repos.listReleases, {
+const readReleaseHistory = async ({ octokit, repository }) => {
+	const releases = await octokit.paginate(octokit.rest.repos.listReleases, {
 		owner: repository.owner,
 		per_page: 100,
 		repo: repository.name
-	})).filter((release) => release.tag_name === tag).map((release) => ({
-		draft: release.draft,
-		id: release.id,
-		tag,
-		url: release.html_url
-	})).at(0) ?? null;
+	});
+	const history = /* @__PURE__ */ new Map();
+	for (const release of releases) {
+		const tag = release.tag_name;
+		if (!history.has(tag)) history.set(tag, {
+			draft: release.draft,
+			id: release.id,
+			tag,
+			url: release.html_url
+		});
+	}
+	return history;
+};
+/** The release for `tag` from this invocation's release history. */
+const findRelease = async (github, tag) => {
+	github.releaseHistory ??= readReleaseHistory(github);
+	return (await github.releaseHistory).get(tag) ?? null;
 };
 /**
 * The title of the package's release of `version`: `v<version>` for the root
@@ -3781,7 +3791,8 @@ const createTag = async (github, { sha, tag }) => {
 * for the root package, else `<name> v<version>`, with the release pull
 * request's body as its notes
 */
-const draftRelease = async ({ octokit, repository }, pkg, merged) => {
+const draftRelease = async (github, pkg, merged) => {
+	const { octokit, repository } = github;
 	const { data } = await octokit.rest.repos.createRelease({
 		body: merged.pullRequest.body,
 		draft: true,
@@ -3790,12 +3801,14 @@ const draftRelease = async ({ octokit, repository }, pkg, merged) => {
 		repo: repository.name,
 		tag_name: merged.tag
 	});
-	return {
+	const release = {
 		draft: true,
 		id: data.id,
 		tag: merged.tag,
 		url: data.html_url
 	};
+	(await github.releaseHistory)?.set(release.tag, release);
+	return release;
 };
 /**
 * Publishes the draft `release`, marking it latest only when it is the root

@@ -338,6 +338,46 @@ describe('release/draft', () => {
     ])
   })
 
+  it('shares the paginated release history across packages when drafting', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({
+      'apps/api/mise.toml': releaseTasks,
+      'apps/docs/mise.toml': releaseTasks,
+      'apps/web/mise.toml': releaseTasks
+    })
+    const github = await createGitHub()
+    for (const name of ['api', 'docs', 'web']) {
+      github.addPullRequest(
+        {
+          head: `release/${name}`,
+          title: `chore(release): ${name} v1.1.0`
+        },
+        { merged: true }
+      )
+    }
+    github.addRelease({ tagName: 'api-v1.1.0' })
+    for (let index = 0; index < 100; index += 1) {
+      github.addRelease({ draft: false, tagName: `archive-v1.0.${index}` })
+    }
+    github.addRelease({ draft: false, tagName: 'docs-v1.1.0' })
+    await setUpAction('release/draft', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(github.repository.releaseListPages).toStrictEqual([1, 2])
+    expect(releases()).toMatchObject([
+      { package: 'api', tag: 'api-v1.1.0' },
+      { package: 'web', tag: 'web-v1.1.0' }
+    ])
+    expect(
+      github.repository.releases
+        .filter(({ draft }) => draft)
+        .map(({ tagName }) => tagName)
+    ).toStrictEqual(['api-v1.1.0', 'web-v1.1.0'])
+  })
+
   it('leaves out a package whose latest release is published', async () => {
     expect.hasAssertions()
 
