@@ -1,5 +1,5 @@
 import { createMonorepo, tasks } from '../__fixtures__/monorepo.js'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createGitHub } from '../__fixtures__/github.js'
 import { execFile } from 'node:child_process'
