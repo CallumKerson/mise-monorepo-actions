@@ -1,6 +1,6 @@
 import { _ as readPackages, d as openPullRequest, f as openReleasePullRequest, i as defaultBranchHead, l as holdsRelease, m as updateReleasePullRequest, n as connect, s as findPendingRelease, t as SkipReleaseError, u as isInMergeQueue } from "./release-pull-requests-8e377e85.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-086bf509.js";
-import { n as commitOf, s as workingTreeChanges } from "./git-2ea47508.js";
+import { a as isClean, c as workingTreeChanges, n as commitOf } from "./git-2ea47508.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-f6e0f9fe.js";
 import { t as checkMise } from "./mise-5dc9aaa8.js";
 // release/prepare/main.ts
@@ -18,6 +18,10 @@ const findPackage = (packages, name) => {
 	const found = packages.find((pkg) => pkg.name === name);
 	if (!found) throw new Error(`There is no package named ${name}; the packages are ${packages.map((pkg) => pkg.name).join(", ") || "none"}`);
 	return found;
+};
+/** Protect local edits before each task and keep next-version output out of the release */
+const requireCleanCheckout = async ({ settings, nextVersionTask }, pkg) => {
+	if (!await isClean(settings.dir)) throw new Error(`${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`);
 };
 /**
 * Runs `prepare-release` for `version`, and returns what it printed and the
@@ -133,6 +137,7 @@ const proposeRelease = async (preparer, pkg, version) => {
 			version
 		};
 	}
+	await requireCleanCheckout(preparer, pkg);
 	const release = await writeRelease(preparer, pkg, {
 		base,
 		version
@@ -153,6 +158,7 @@ const preparePackage = async (preparer, pkg) => {
 		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`);
 		return nothing;
 	}
+	await requireCleanCheckout(preparer, pkg);
 	const version = await runReleaseTask(pkg, preparer.settings, { task: preparer.nextVersionTask });
 	if (version === "") {
 		info(`${pkg.name}: nothing to release`);

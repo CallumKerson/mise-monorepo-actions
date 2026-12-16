@@ -22,7 +22,7 @@ import {
   type ReleaseTaskSettings,
   runReleaseTask
 } from '../../src/release-tasks.js'
-import { commitOf, workingTreeChanges } from '../../src/git.js'
+import { commitOf, isClean, workingTreeChanges } from '../../src/git.js'
 import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
 import { checkMise } from '../../src/mise.js'
 import { readReleaseInputs } from '../settings.js'
@@ -61,6 +61,18 @@ const findPackage = (packages: Package[], name: string): Package => {
     )
   }
   return found
+}
+
+/** Protect local edits before each task and keep next-version output out of the release */
+const requireCleanCheckout = async (
+  { settings, nextVersionTask }: Preparer,
+  pkg: Package
+): Promise<void> => {
+  if (!(await isClean(settings.dir))) {
+    throw new Error(
+      `${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`
+    )
+  }
 }
 
 /**
@@ -177,6 +189,7 @@ const proposeRelease = async (
     )
     return { operation: 'skipped', pullRequest: null, version }
   }
+  await requireCleanCheckout(preparer, pkg)
   const release = await writeRelease(preparer, pkg, { base, version })
   const open = await openPullRequest(github, pkg)
   return open === null
@@ -199,6 +212,7 @@ const preparePackage = async (
     )
     return nothing
   }
+  await requireCleanCheckout(preparer, pkg)
   const version = await runReleaseTask(pkg, preparer.settings, {
     task: preparer.nextVersionTask
   })

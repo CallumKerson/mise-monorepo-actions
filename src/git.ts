@@ -98,6 +98,11 @@ const isShallow = async (dir: string): Promise<boolean> =>
     await capture('git', ['rev-parse', '--is-shallow-repository'], { cwd: dir })
   ).trim() === 'true'
 
+/** Check the index and working tree even if git normally hides untracked files */
+const isClean = async (dir: string): Promise<boolean> =>
+  (await paths(dir, 'status', '--porcelain', '--untracked-files=normal'))
+    .length === 0
+
 /** The files a commit of the working tree would add, change or delete */
 interface FileChanges {
   /** Each file added or changed, relative to the root, and its contents */
@@ -145,6 +150,7 @@ export {
   commitOf,
   filesChangedSince,
   fullRunRevisions,
+  isClean,
   isShallow,
   mergeBase,
   workingTreeChanges
