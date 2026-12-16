@@ -2,9 +2,9 @@
 #
 # - plan: which projects the change affects, from the merge base (./affected).
 # - lint: hk's checks on the files changed since the merge base.
-# - test: one job per affected project, running its `verify` task, which type
-#   checks the project, then tests it.
-# - minimum-mise: the same jobs on the oldest mise the actions support.
+# - test: one job per affected project, running its `verify` task. A package's
+#   type checks and tests it; the root's runs hk on every file.
+# - minimum-mise: the package jobs on the oldest mise the actions support.
 # - ci: the single required check, failing closed.
 name: CI
 
@@ -24,6 +24,10 @@ env:
   # The oldest mise the actions support, as minimumMiseVersion in
   # shared/mise.ts. The shared tests fail when the two differ.
   MINIMUM_MISE: 2026.12.8
+  # Adds the root's verify task, and makes the root a dependency of shared/,
+  # so a root file change (a linter config, a tool version, a fixture) plans
+  # the root and every package (.config/mise.ci.toml)
+  MISE_ENV: ci
 
 jobs:
   plan:
@@ -43,10 +47,6 @@ jobs:
           install: false
       - id: plan
         uses: ./affected
-        env:
-          # Makes the root a dependency of shared/, so a toolchain or fixture
-          # change selects every package
-          MISE_ENV: ci
         with:
           tasks: verify
 
@@ -69,7 +69,7 @@ jobs:
   test:
     needs: plan
     if: needs.plan.outputs.any == 'true'
-    name: ${{ matrix.project }}
+    name: ${{ matrix.project == '.' && 'root' || matrix.project }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -90,7 +90,7 @@ jobs:
   minimum-mise:
     needs: plan
     if: needs.plan.outputs.any == 'true'
-    name: ${{ matrix.project }} (minimum mise)
+    name: ${{ matrix.project == '.' && 'root' || matrix.project }} (minimum mise)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -100,11 +100,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      # Linting doesn't depend on the mise version, so the root skips
+      - if: matrix.project != '.'
+        uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
           version: ${{ env.MINIMUM_MISE }}
           install_args: node pnpm
-      - name: ${{ matrix.tasks }}
+      - if: matrix.project != '.'
+        name: ${{ matrix.tasks }}
         env:
           TASKS: ${{ matrix.tasks }}
         run: mise run "$TASKS"
