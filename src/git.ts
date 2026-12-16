@@ -1,4 +1,6 @@
 import { capture } from './exec.js'
+import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 
 /** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
 const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
@@ -101,11 +103,58 @@ const isShallow = async (dir: string): Promise<boolean> =>
     await capture('git', ['rev-parse', '--is-shallow-repository'], { cwd: dir })
   ).trim() === 'true'
 
+/** The files a commit of the working tree would add, change or delete */
+interface FileChanges {
+  /** Each file added or changed, relative to the root, and its contents */
+  additions: { path: string; contents: Buffer }[]
+  /** Each file deleted, relative to the root */
+  deletions: string[]
+}
+
+/** The paths git prints with `-z`, NUL-separated */
+const paths = async (dir: string, ...args: string[]): Promise<string[]> =>
+  (await capture('git', ['-c', 'core.quotePath=false', ...args, '-z'], dir))
+    .split('\0')
+    .filter((file) => file !== '')
+
+/**
+ * The files in `dir`'s working tree that differ from HEAD, staged or not,
+ * plus untracked files git doesn't ignore, sorted by path
+ */
+const workingTreeChanges = async (dir: string): Promise<FileChanges> => {
+  const [changed, untracked] = await Promise.all([
+    paths(dir, 'diff', '--name-only', 'HEAD'),
+    paths(dir, 'ls-files', '--others', '--exclude-standard')
+  ])
+  const files = [...new Set([...changed, ...untracked])].toSorted()
+  const read = await Promise.all(
+    files.map(async (file) => ({
+      contents: await readFile(path.join(dir, file)).catch((error: unknown) => {
+        if ((error as { code?: string }).code === 'ENOENT') {
+          return null
+        }
+        throw error
+      }),
+      path: file
+    }))
+  )
+  return {
+    additions: read.flatMap(({ contents, path: file }) =>
+      contents === null ? [] : [{ contents, path: file }]
+    ),
+    deletions: read
+      .filter(({ contents }) => contents === null)
+      .map((file) => file.path)
+  }
+}
+
 export {
   allFiles,
   commitOf,
   filesChangedSince,
   fullRunRevisions,
   isShallow,
-  mergeBase
+  mergeBase,
+  workingTreeChanges
 }
+export type { FileChanges }

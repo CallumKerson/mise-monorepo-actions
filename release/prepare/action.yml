@@ -1,0 +1,50 @@
+name: Release prepare
+description: >-
+  Opens or updates one package's release pull request in a mise monorepo
+author: Callum Kerson
+
+inputs:
+  package:
+    description: >-
+      The package to prepare, as `release/plan` lists it in `releases`
+    required: true
+  token:
+    description: >-
+      A token that can push branches and open pull requests, ideally a GitHub
+      App's, so that the release pull request starts your CI
+    required: true
+  next-version-task:
+    description: >-
+      The task that prints a package's next version, or nothing when it has
+      nothing to release. Every project that defines it is a package
+    required: false
+    default: next-version
+  prepare-release-task:
+    description: >-
+      The task that writes a package's release, such as its changelog and
+      version, given `RELEASE_VERSION`. Its stdout is the pull request's body
+    required: false
+    default: prepare-release
+  paths-format:
+    description: >-
+      The format of `RELEASE_PATHS`: `space`, `comma`, `newline` or `json`
+    required: false
+    default: space
+
+outputs:
+  version:
+    description: >-
+      The version the release pull request is for, empty when there is
+      nothing to release
+  pull-request-number:
+    description: The release pull request's number, empty when there is none
+  pull-request-url:
+    description: The release pull request's URL, empty when there is none
+  operation:
+    description: >-
+      What happened to the release pull request: `created`, `updated`,
+      `unchanged` or `skipped`
+
+runs:
+  using: node24
+  main: ../../dist/release-prepare.js

@@ -4,7 +4,12 @@
  */
 import { type Package, releaseTag } from './packages.js'
 import { type Repository, currentRepository } from './repository.js'
+import type { FileChanges } from './git.js'
+import { createHash } from 'node:crypto'
 import { getOctokit } from '@actions/github'
+
+/** The status GitHub gives for a missing ref */
+const notFound = 404
 
 /** A client for the run's repository */
 interface GitHub {
@@ -19,6 +24,23 @@ interface PullRequest {
   url: string
   /** The commit its merge made on the base branch, empty when unmerged */
   mergeCommitSha: string
+  /** The head branch's commit, empty when the branch is gone */
+  headSha: string
+}
+
+/** A release pull request as `prepare-release` would have it */
+interface ProposedRelease {
+  version: string
+  /** `prepare-release`'s stdout */
+  body: string
+  /** The files `prepare-release` changed */
+  changes: FileChanges
+}
+
+/** A branch and its head commit */
+interface BranchHead {
+  branch: string
+  sha: string
 }
 
 interface Release {
@@ -85,6 +107,7 @@ const latestMergedPullRequest = async (
       )
       .map((latest) => ({
         body: latest.body ?? '',
+        headSha: latest.head.sha ?? '',
         mergeCommitSha: latest.merge_commit_sha ?? '',
         number: latest.number,
         title: latest.title,
@@ -136,13 +159,230 @@ const findPendingRelease = async (
     : null
 }
 
+/** The package's open release pull request, or null */
+const openPullRequest = async (
+  { octokit, repository }: GitHub,
+  pkg: Package
+): Promise<PullRequest | null> => {
+  const { data } = await octokit.rest.pulls.list({
+    head: `${repository.owner}:${releaseBranch(pkg)}`,
+    owner: repository.owner,
+    repo: repository.name,
+    state: 'open'
+  })
+  return (
+    data
+      .map((open) => ({
+        body: open.body ?? '',
+        headSha: open.head.sha ?? '',
+        mergeCommitSha: '',
+        number: open.number,
+        title: open.title,
+        url: open.html_url
+      }))
+      .at(0) ?? null
+  )
+}
+
+/** The repository's default branch and its head commit */
+const defaultBranchHead = async ({
+  octokit,
+  repository
+}: GitHub): Promise<BranchHead> => {
+  const owner = { owner: repository.owner, repo: repository.name }
+  const { data } = await octokit.rest.repos.get(owner)
+  const { data: ref } = await octokit.rest.git.getRef({
+    ...owner,
+    ref: `heads/${data.default_branch}`
+  })
+  return { branch: data.default_branch, sha: ref.object.sha }
+}
+
+/** Points `branch` at `sha`, creating it or force-moving it */
+const resetBranch = async (
+  { octokit, repository }: GitHub,
+  { branch, sha }: BranchHead
+): Promise<void> => {
+  const owner = { owner: repository.owner, repo: repository.name }
+  try {
+    await octokit.rest.git.getRef({ ...owner, ref: `heads/${branch}` })
+  } catch (error: unknown) {
+    if ((error as { status?: number }).status !== notFound) {
+      throw error
+    }
+    await octokit.rest.git.createRef({
+      ...owner,
+      ref: `refs/heads/${branch}`,
+      sha
+    })
+    return
+  }
+  await octokit.rest.git.updateRef({
+    ...owner,
+    force: true,
+    ref: `heads/${branch}`,
+    sha
+  })
+}
+
+const commitMutation = `
+mutation Commit($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) {
+    commit { oid }
+  }
+}`
+
+/**
+ * Commits `changes` on top of `head` through the API, so GitHub signs the
+ * commit, and returns the new commit's SHA. Fails if the branch has moved.
+ */
+const commitChanges = async (
+  { octokit, repository }: GitHub,
+  head: BranchHead,
+  { changes, message }: { changes: FileChanges; message: string }
+): Promise<string> => {
+  const result = await octokit.graphql<{
+    createCommitOnBranch: { commit: { oid: string } }
+  }>(commitMutation, {
+    input: {
+      branch: {
+        branchName: head.branch,
+        repositoryNameWithOwner: `${repository.owner}/${repository.name}`
+      },
+      expectedHeadOid: head.sha,
+      fileChanges: {
+        additions: changes.additions.map((file) => ({
+          contents: file.contents.toString('base64'),
+          path: file.path
+        })),
+        deletions: changes.deletions.map((file) => ({ path: file }))
+      },
+      message: { headline: message }
+    }
+  })
+  return result.createCommitOnBranch.commit.oid
+}
+
+/** Git's blob SHA for `contents`, as `git hash-object --no-filters` gives */
+const blobSha = (contents: Buffer): string =>
+  createHash('sha1')
+    .update(`blob ${contents.length}\0`)
+    .update(contents)
+    .digest('hex')
+
+/**
+ * Each file the changes touch, with its blob SHA or `-` when deleted, sorted,
+ * so two sets of changes compare as strings
+ */
+const changeList = (changes: FileChanges): string[] =>
+  [
+    ...changes.additions.map(
+      (file) => `${file.path} ${blobSha(file.contents)}`
+    ),
+    ...changes.deletions.map((file) => `${file} -`)
+  ].toSorted()
+
+/** The files `head` changes since its merge base with `base`, as a changeList */
+const changesBetween = async (
+  { octokit, repository }: GitHub,
+  base: string,
+  head: string
+): Promise<string[]> => {
+  const { data } = await octokit.rest.repos.compareCommitsWithBasehead({
+    basehead: `${base}...${head}`,
+    owner: repository.owner,
+    repo: repository.name
+  })
+  return (data.files ?? [])
+    .flatMap((file) => [
+      ...(file.status === 'renamed' ? [`${file.previous_filename} -`] : []),
+      file.status === 'removed'
+        ? `${file.filename} -`
+        : `${file.filename} ${file.sha}`
+    ])
+    .toSorted()
+}
+
+/**
+ * Whether the open release pull request already holds the release: the same
+ * title, body and file changes from the default branch
+ */
+const holdsRelease = async (
+  github: GitHub,
+  pkg: Package,
+  {
+    pullRequest,
+    release
+  }: { pullRequest: PullRequest; release: ProposedRelease }
+): Promise<boolean> => {
+  if (
+    pullRequest.title !== releaseTitle(pkg, release.version) ||
+    pullRequest.body !== release.body
+  ) {
+    return false
+  }
+  const base = await defaultBranchHead(github)
+  const held = await changesBetween(github, base.sha, pullRequest.headSha)
+  return held.join('\n') === changeList(release.changes).join('\n')
+}
+
+/**
+ * Opens the package's release pull request: points `release/<name>` at the
+ * default branch's head, commits the release's changes on it and opens a
+ * pull request into the default branch
+ */
+const openReleasePullRequest = async (
+  github: GitHub,
+  pkg: Package,
+  release: ProposedRelease
+): Promise<PullRequest> => {
+  const base = await defaultBranchHead(github)
+  const branch = releaseBranch(pkg)
+  const title = releaseTitle(pkg, release.version)
+  await resetBranch(github, { branch, sha: base.sha })
+  const headSha = await commitChanges(
+    github,
+    { branch, sha: base.sha },
+    { changes: release.changes, message: title }
+  )
+  const { data } = await github.octokit.rest.pulls.create({
+    base: base.branch,
+    body: release.body,
+    head: branch,
+    owner: github.repository.owner,
+    repo: github.repository.name,
+    title
+  })
+  return {
+    body: release.body,
+    headSha,
+    mergeCommitSha: '',
+    number: data.number,
+    title,
+    url: data.html_url
+  }
+}
+
 export {
+  commitChanges,
   connect,
+  defaultBranchHead,
   findPendingRelease,
   findRelease,
+  holdsRelease,
   latestMergedPullRequest,
+  openPullRequest,
+  openReleasePullRequest,
   parseReleaseTitle,
   releaseBranch,
-  releaseTitle
+  releaseTitle,
+  resetBranch
 }
-export type { GitHub, PendingRelease, PullRequest, Release }
+export type {
+  BranchHead,
+  GitHub,
+  PendingRelease,
+  ProposedRelease,
+  PullRequest,
+  Release
+}

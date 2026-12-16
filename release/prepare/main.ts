@@ -1,0 +1,190 @@
+/**
+ * The release/prepare action: opens or updates one package's release pull
+ * request
+ */
+import {
+  type GitHub,
+  type ProposedRelease,
+  type PullRequest,
+  connect,
+  findPendingRelease,
+  holdsRelease,
+  openPullRequest,
+  openReleasePullRequest
+} from '../../src/release-pull-requests.js'
+import { type Package, readPackages } from '../../src/packages.js'
+import {
+  type ReleaseTaskSettings,
+  runReleaseTask
+} from '../../src/release-tasks.js'
+import { getInput, info, setFailed, setOutput } from '@actions/core'
+import { readReleaseInputs } from '../settings.js'
+import { readWorkspace } from '../../src/workspace.js'
+import { workingTreeChanges } from '../../src/git.js'
+
+type Operation = 'created' | 'updated' | 'unchanged' | 'skipped'
+
+/** What happened to the package's release pull request */
+interface Outcome {
+  operation: Operation
+  /** Empty when there is nothing to release */
+  version: string
+  pullRequest: PullRequest | null
+}
+
+/** What preparing a package needs */
+interface Preparer {
+  github: GitHub
+  settings: ReleaseTaskSettings
+  nextVersionTask: string
+  prepareReleaseTask: string
+}
+
+const nothing: Outcome = {
+  operation: 'unchanged',
+  pullRequest: null,
+  version: ''
+}
+
+/** The package named `name`. Fails, naming the packages, when there is none */
+const findPackage = (packages: Package[], name: string): Package => {
+  const found = packages.find((pkg) => pkg.name === name) ?? null
+  if (found === null) {
+    throw new Error(
+      `There is no package named ${name}; the packages are ${packages.map((pkg) => pkg.name).join(', ') || 'none'}`
+    )
+  }
+  return found
+}
+
+/**
+ * Runs `prepare-release` for `version`, and returns what it printed and the
+ * files it changed
+ */
+const writeRelease = async (
+  { prepareReleaseTask, settings }: Preparer,
+  pkg: Package,
+  version: string
+): Promise<ProposedRelease> => ({
+  body: await runReleaseTask(pkg, settings, {
+    task: prepareReleaseTask,
+    version
+  }),
+  changes: await workingTreeChanges(settings.dir),
+  version
+})
+
+/** Opens the package's release pull request for `release` */
+const openRelease = async (
+  github: GitHub,
+  pkg: Package,
+  release: ProposedRelease
+): Promise<Outcome> => {
+  const created = await openReleasePullRequest(github, pkg, release)
+  info(
+    `${pkg.name}: opened pull request #${created.number} for ${release.version}`
+  )
+  return {
+    operation: 'created',
+    pullRequest: created,
+    version: release.version
+  }
+}
+
+/** Leaves the open release pull request alone if it already holds `release` */
+const revisitRelease = async (
+  github: GitHub,
+  pkg: Package,
+  { open, release }: { open: PullRequest; release: ProposedRelease }
+): Promise<Outcome> => {
+  const { version } = release
+  if (await holdsRelease(github, pkg, { pullRequest: open, release })) {
+    info(`${pkg.name}: pull request #${open.number} already holds ${version}`)
+    return { operation: 'unchanged', pullRequest: open, version }
+  }
+  throw new Error(
+    `${pkg.name}: pull request #${open.number} is out of date, and updating it isn't supported yet`
+  )
+}
+
+/**
+ * Writes the release of `version` and opens its pull request, or revisits
+ * the open one
+ */
+const proposeRelease = async (
+  preparer: Preparer,
+  pkg: Package,
+  version: string
+): Promise<Outcome> => {
+  const { github } = preparer
+  const release = await writeRelease(preparer, pkg, version)
+  const open = await openPullRequest(github, pkg)
+  return open === null
+    ? openRelease(github, pkg, release)
+    : revisitRelease(github, pkg, { open, release })
+}
+
+/**
+ * Prepares the package's release, unless it has a pending release or its
+ * `next-version` prints no version
+ */
+const preparePackage = async (
+  preparer: Preparer,
+  pkg: Package
+): Promise<Outcome> => {
+  const pending = await findPendingRelease(preparer.github, pkg)
+  if (pending !== null) {
+    info(
+      `${pkg.name}: nothing to do, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`
+    )
+    return nothing
+  }
+  const version = await runReleaseTask(pkg, preparer.settings, {
+    task: preparer.nextVersionTask
+  })
+  if (version === '') {
+    info(`${pkg.name}: nothing to release`)
+    return nothing
+  }
+  return proposeRelease(preparer, pkg, version)
+}
+
+const setOutputs = ({ operation, pullRequest, version }: Outcome): void => {
+  setOutput('version', version)
+  setOutput('pull-request-number', pullRequest?.number.toString() ?? '')
+  setOutput('pull-request-url', pullRequest?.url ?? '')
+  setOutput('operation', operation)
+}
+
+/** Prepares the release of the input package in the monorepo at `dir` */
+const prepare = async (dir: string): Promise<void> => {
+  const inputs = readReleaseInputs()
+  const name = getInput('package', { required: true })
+  const github = connect(inputs.token)
+  const packages = readPackages(await readWorkspace(dir), {
+    nextVersionTask: inputs.nextVersionTask,
+    prepareReleaseTask: inputs.prepareReleaseTask,
+    repositoryName: github.repository.name
+  })
+  const preparer = {
+    github,
+    nextVersionTask: inputs.nextVersionTask,
+    prepareReleaseTask: inputs.prepareReleaseTask,
+    settings: {
+      dir,
+      pathsFormat: inputs.pathsFormat,
+      repositoryUrl: github.repository.url
+    }
+  }
+  setOutputs(await preparePackage(preparer, findPackage(packages, name)))
+}
+
+const run = async (): Promise<void> => {
+  try {
+    await prepare(process.env.GITHUB_WORKSPACE ?? process.cwd())
+  } catch (error: unknown) {
+    setFailed(error instanceof Error ? error : String(error))
+  }
+}
+
+export { run }

@@ -1,0 +1,247 @@
+/**
+ * The release/prepare action, driven as a workflow drives it: a fixture
+ * monorepo and a fake GitHub repository in, then outputs, logs and the
+ * repository's pull requests and branches out
+ */
+import { type FakeGitHub, createGitHub } from '../__fixtures__/github.js'
+import { type Monorepo, createMonorepo } from '../__fixtures__/monorepo.js'
+import { action, logged, setUpAction } from '../__fixtures__/core.js'
+import { describe, expect, it, vi } from 'vitest'
+import { run } from '../release/prepare/main.js'
+
+vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
+
+// Each test builds a monorepo and runs real git and mise
+vi.setConfig({ testTimeout: 30_000 })
+
+/**
+ * A project's mise.toml whose `next-version` prints `version`, and whose
+ * `prepare-release` writes `RELEASE_VERSION` to VERSION, deletes OLD.md and
+ * prints release notes naming `RELEASE_TAG`
+ */
+const preparingTasks = (version: string): string =>
+  [
+    '[tasks.next-version]',
+    `run = "echo ${version}"`,
+    '',
+    '[tasks.prepare-release]',
+    "run = '''",
+    'printf "%s\\n" "$RELEASE_VERSION" > VERSION',
+    'rm -f OLD.md',
+    'printf "Notes for %s\\n\\n- Fixed a bug\\n" "$RELEASE_TAG"',
+    "'''",
+    ''
+  ].join('\n')
+
+/** A monorepo with one package, `web`, and the fake GitHub it lives in */
+const webMonorepo = async (
+  version = '1.2.0'
+): Promise<{ github: FakeGitHub; repo: Monorepo }> => {
+  const repo = await createMonorepo({
+    'apps/web/OLD.md': 'old\n',
+    'apps/web/VERSION': '1.1.0\n',
+    'apps/web/mise.toml': preparingTasks(version)
+  })
+  const github = await createGitHub()
+  github.repository.refs.set('heads/main', await repo.git('rev-parse', 'HEAD'))
+  return { github, repo }
+}
+
+describe('release/prepare', () => {
+  describe('with no open release pull request', () => {
+    it('commits the changed files to release/<name> and opens one', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      const main = github.repository.refs.get('heads/main')
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'created',
+        'pull-request-number': '1',
+        'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+        version: '1.2.0'
+      })
+      expect(github.repository.pullRequests).toMatchObject([
+        {
+          base: 'main',
+          body: 'Notes for web-v1.2.0\n\n- Fixed a bug',
+          head: 'release/web',
+          state: 'open',
+          title: 'chore(release): web v1.2.0'
+        }
+      ])
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(github.repository.commits.get(head)).toStrictEqual({
+        additions: { 'apps/web/VERSION': '1.2.0\n' },
+        deletions: ['apps/web/OLD.md'],
+        message: 'chore(release): web v1.2.0',
+        parent: main,
+        signed: true
+      })
+      expect(logged('info')).toContain('web: opened pull request #1 for 1.2.0')
+    })
+
+    it('resets a release branch left from an earlier release', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      const main = github.repository.refs.get('heads/main')
+      github.repository.refs.set('heads/release/web', 'b'.repeat(40))
+      github.addPullRequest(
+        { head: 'release/web', title: 'chore(release): web v1.1.0' },
+        { merged: true }
+      )
+      github.addRelease({ draft: false, tagName: 'web-v1.1.0' })
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('created')
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(github.repository.commits.get(head)?.parent).toBe(main)
+    })
+
+    it('titles a root package chore(release): v<version>', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'mise.toml': `monorepo_root = true\n\n[settings]\nexperimental = true\n\n[monorepo]\nconfig_roots = []\n\n[monorepo.projects."custom:root"]\nroot = "."\n\n${preparingTasks('3.0.0')}`
+      })
+      const github = await createGitHub({ name: 'shop' })
+      github.repository.refs.set(
+        'heads/main',
+        await repo.git('rev-parse', 'HEAD')
+      )
+      await setUpAction('release/prepare', {
+        package: 'shop',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(github.repository.pullRequests).toMatchObject([
+        {
+          body: 'Notes for v3.0.0\n\n- Fixed a bug',
+          head: 'release/shop',
+          title: 'chore(release): v3.0.0'
+        }
+      ])
+    })
+  })
+
+  describe('does nothing', () => {
+    it('when next-version prints no version', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo('')
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'unchanged',
+        'pull-request-number': '',
+        'pull-request-url': '',
+        version: ''
+      })
+      expect(github.repository.pullRequests).toStrictEqual([])
+      expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+      expect(logged('info')).toContain('web: nothing to release')
+    })
+
+    it('when the package has a pending release', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      github.addPullRequest(
+        { head: 'release/web', title: 'chore(release): web v1.1.0' },
+        { merged: true }
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toMatchObject({
+        operation: 'unchanged',
+        version: ''
+      })
+      expect(github.repository.commits.size).toBe(0)
+      await expect(repo.git('status', '--porcelain')).resolves.toBe('')
+      expect(logged('info')).toContain(
+        'web: nothing to do, as web-v1.1.0 from pull request #1 has no release yet'
+      )
+    })
+
+    it('when the open pull request already holds the release', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      const head = github.repository.refs.get('heads/release/web')
+      await repo.git('reset', '--hard', '--quiet')
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'unchanged',
+        'pull-request-number': '1',
+        'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+        version: '1.2.0'
+      })
+      expect(github.repository.refs.get('heads/release/web')).toBe(head)
+      expect(github.repository.commits.size).toBe(1)
+      expect(logged('info')).toContain(
+        'web: pull request #1 already holds 1.2.0'
+      )
+    })
+  })
+
+  it('fails when there is no such package', async () => {
+    expect.hasAssertions()
+
+    await webMonorepo()
+    await setUpAction('release/prepare', {
+      package: 'api',
+      token: 'test-token'
+    })
+
+    await run()
+
+    expect(action().failure).toBe(
+      'There is no package named api; the packages are web'
+    )
+  })
+})
