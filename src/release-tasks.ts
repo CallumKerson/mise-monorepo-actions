@@ -20,33 +20,37 @@ interface ReleaseTaskSettings {
   pathsFormat: PathsFormat
 }
 
-/** A package's first version, whose tag `next-version` gets */
-const firstVersion = '0.1.0'
-
 /**
  * The `RELEASE_*` environment for the package's release of `version`. Before
- * the version is known, `RELEASE_TAG` and `RELEASE_URL` are for its first
- * version, which a tool such as git-cliff takes as its initial tag.
+ * the version is known, it has no `RELEASE_VERSION`, `RELEASE_TAG` or
+ * `RELEASE_URL`.
  */
 const releaseEnvironment = (
   pkg: Package,
   settings: ReleaseTaskSettings,
   version: string
 ): Record<string, string> => {
-  const tag = releaseTag(pkg, version === '' ? firstVersion : version)
-  return {
+  const environment = {
     RELEASE_NAME: pkg.name,
     RELEASE_PATHS: formatPaths(pkg, settings.pathsFormat),
+    RELEASE_TAG_PATTERN: releaseTagPattern(pkg)
+  }
+  if (version === '') {
+    return environment
+  }
+  const tag = releaseTag(pkg, version)
+  return {
+    ...environment,
     RELEASE_TAG: tag,
-    RELEASE_TAG_PATTERN: releaseTagPattern(pkg),
     RELEASE_URL: `${settings.repositoryUrl}/releases/tag/${tag}`,
-    ...(version === '' ? {} : { RELEASE_VERSION: version })
+    RELEASE_VERSION: version
   }
 }
 
 /**
  * Runs the package's `task` with the `RELEASE_*` environment, adding
- * `RELEASE_VERSION` when `version` is given, and returns its trimmed stdout
+ * `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL` when `version` is given,
+ * and returns its trimmed stdout
  */
 const runReleaseTask = async (
   pkg: Package,

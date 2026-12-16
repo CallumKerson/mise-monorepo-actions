@@ -17,7 +17,7 @@ inputs:
   prepare-release-task:
     description: >-
       The task that writes a package's release, which every package must
-      define too
+      also define
     required: false
     default: prepare-release
   paths-format:

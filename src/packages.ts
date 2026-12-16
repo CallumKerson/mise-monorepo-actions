@@ -73,17 +73,16 @@ const readPackages = (
   const projects = workspace.projects
     .filter((project) => project.tasks.includes(settings.nextVersionTask))
     .toSorted((first, second) => first.root.localeCompare(second.root))
-  const packages = projects.map((project) =>
-    toPackage(workspace, project, settings.repositoryName)
-  )
-  checkNames(packages)
-  for (const [index, project] of projects.entries()) {
+  const packages = projects.map((project) => {
+    const pkg = toPackage(workspace, project, settings.repositoryName)
     if (!project.tasks.includes(settings.prepareReleaseTask)) {
       throw new Error(
-        `Package ${packages[index]?.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`
+        `Package ${pkg.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`
       )
     }
-  }
+    return pkg
+  })
+  checkNames(packages)
   return packages
 }
 
@@ -119,8 +118,12 @@ const formatPaths = (pkg: Package, format: PathsFormat): string => {
     case 'json': {
       return JSON.stringify(pkg.paths)
     }
-    default: {
+    case 'space': {
       return pkg.paths.join(' ')
+    }
+    default: {
+      const unknown: never = format
+      throw new Error(`Unknown paths format ${String(unknown)}`)
     }
   }
 }

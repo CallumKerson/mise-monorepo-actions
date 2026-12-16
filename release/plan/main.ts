@@ -43,12 +43,12 @@ const planPackage = async (
     return []
   }
   const version = await runReleaseTask(pkg, settings, { task })
-  info(
-    version === ''
-      ? `${pkg.name}: nothing to release`
-      : `${pkg.name}: ${version}`
-  )
-  return version === '' ? [] : [{ package: pkg.name, version }]
+  if (version === '') {
+    info(`${pkg.name}: nothing to release`)
+    return []
+  }
+  info(`${pkg.name}: ${version}`)
+  return [{ package: pkg.name, version }]
 }
 
 /** Plans the releases of the monorepo at `dir` and sets the outputs */
@@ -69,10 +69,14 @@ const plan = async (dir: string): Promise<void> => {
     },
     task: inputs.nextVersionTask
   }
-  const planned = await Promise.all(
-    packages.map(async (pkg) => planPackage(planner, pkg))
-  )
-  setOutput('releases', planned.flat())
+  const planned: PlannedRelease[] = []
+  // One package at a time, so their tasks never run at once and the log
+  // Reads in folder order
+  for (const pkg of packages) {
+    // oxlint-disable-next-line no-await-in-loop
+    planned.push(...(await planPackage(planner, pkg)))
+  }
+  setOutput('releases', planned)
 }
 
 const run = async (): Promise<void> => {

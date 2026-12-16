@@ -40,12 +40,11 @@ const execFileAsync = promisify(execFile);
 /** The JSON from mise for a large monorepo can outgrow the default 1 MiB */
 const maxBuffer = Number.POSITIVE_INFINITY;
 /**
-* Runs `command` in `where`, a folder or a folder and environment variables
-* to add, and returns its stdout. On failure, throws an error that holds the
-* command line and its stderr.
+* Runs `command` in `cwd`, adding `env` to the environment, and returns its
+* stdout. On failure, throws an error that holds the command line and its
+* stderr.
 */
-const capture = async (command, args, where) => {
-	const { cwd, env = {} } = typeof where === "string" ? { cwd: where } : where;
+const capture = async (command, args, { cwd, env = {} }) => {
 	try {
 		const { stdout } = await execFileAsync(command, args, {
 			cwd,
@@ -88,12 +87,12 @@ const readWorkspace = async (dir) => {
 		"tasks",
 		"graph",
 		"--json"
-	], dir), capture("mise", [
+	], { cwd: dir }), capture("mise", [
 		"tasks",
 		"ls",
 		"--all",
 		"--json"
-	], dir)]);
+	], { cwd: dir })]);
 	const graph = JSON.parse(graphJson);
 	const tasksByFolder = Map.groupBy(JSON.parse(tasksJson).flatMap((task) => splitTaskName(task.name)), (task) => task.folder);
 	const projects = graph.projects.map((project) => ({

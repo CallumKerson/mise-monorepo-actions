@@ -126,7 +126,7 @@ const affectedTasks = async (
           index === 0 ? [name] : [':::', name]
         )
       ],
-      dir
+      { cwd: dir }
     )
   ) as AffectedJson
 

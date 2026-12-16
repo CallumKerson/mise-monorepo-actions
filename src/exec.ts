@@ -7,22 +7,21 @@ const execFileAsync = promisify(execFile)
 const maxBuffer = Number.POSITIVE_INFINITY
 
 /** Where a command runs, and what it adds to the environment */
-interface Place {
+interface ExecOptions {
   cwd: string
   env?: Record<string, string>
 }
 
 /**
- * Runs `command` in `where`, a folder or a folder and environment variables
- * to add, and returns its stdout. On failure, throws an error that holds the
- * command line and its stderr.
+ * Runs `command` in `cwd`, adding `env` to the environment, and returns its
+ * stdout. On failure, throws an error that holds the command line and its
+ * stderr.
  */
 const capture = async (
   command: string,
   args: string[],
-  where: string | Place
+  { cwd, env = {} }: ExecOptions
 ): Promise<string> => {
-  const { cwd, env = {} } = typeof where === 'string' ? { cwd: where } : where
   try {
     const { stdout } = await execFileAsync(command, args, {
       cwd,
@@ -40,3 +39,4 @@ const capture = async (
 }
 
 export { capture }
+export type { ExecOptions }

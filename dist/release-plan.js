@@ -40,10 +40,12 @@ const toPackage = (workspace, project, repositoryName) => {
 * lacks the prepare-release task.
 */
 const readPackages = (workspace, settings) => {
-	const projects = workspace.projects.filter((project) => project.tasks.includes(settings.nextVersionTask)).toSorted((first, second) => first.root.localeCompare(second.root));
-	const packages = projects.map((project) => toPackage(workspace, project, settings.repositoryName));
+	const packages = workspace.projects.filter((project) => project.tasks.includes(settings.nextVersionTask)).toSorted((first, second) => first.root.localeCompare(second.root)).map((project) => {
+		const pkg = toPackage(workspace, project, settings.repositoryName);
+		if (!project.tasks.includes(settings.prepareReleaseTask)) throw new Error(`Package ${pkg.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`);
+		return pkg;
+	});
 	checkNames(packages);
-	for (const [index, project] of projects.entries()) if (!project.tasks.includes(settings.prepareReleaseTask)) throw new Error(`Package ${packages[index]?.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`);
 	return packages;
 };
 /** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
@@ -61,7 +63,8 @@ const formatPaths = (pkg, format) => {
 		case "comma": return pkg.paths.join(",");
 		case "newline": return pkg.paths.join("\n");
 		case "json": return JSON.stringify(pkg.paths);
-		default: return pkg.paths.join(" ");
+		case "space": return pkg.paths.join(" ");
+		default: throw new Error(`Unknown paths format ${String(format)}`);
 	}
 };
 // src/repository.ts
@@ -3721,27 +3724,30 @@ const findPendingRelease = async (github, pkg) => {
 * Release tasks: runs a package's `next-version` or `prepare-release` task
 * through mise, in the package's folder, with the `RELEASE_*` environment
 */
-/** A package's first version, whose tag `next-version` gets */
-const firstVersion = "0.1.0";
 /**
 * The `RELEASE_*` environment for the package's release of `version`. Before
-* the version is known, `RELEASE_TAG` and `RELEASE_URL` are for its first
-* version, which a tool such as git-cliff takes as its initial tag.
+* the version is known, it has no `RELEASE_VERSION`, `RELEASE_TAG` or
+* `RELEASE_URL`.
 */
 const releaseEnvironment = (pkg, settings, version) => {
-	const tag = releaseTag(pkg, version === "" ? firstVersion : version);
-	return {
+	const environment = {
 		RELEASE_NAME: pkg.name,
 		RELEASE_PATHS: formatPaths(pkg, settings.pathsFormat),
+		RELEASE_TAG_PATTERN: releaseTagPattern(pkg)
+	};
+	if (version === "") return environment;
+	const tag = releaseTag(pkg, version);
+	return {
+		...environment,
 		RELEASE_TAG: tag,
-		RELEASE_TAG_PATTERN: releaseTagPattern(pkg),
 		RELEASE_URL: `${settings.repositoryUrl}/releases/tag/${tag}`,
-		...version === "" ? {} : { RELEASE_VERSION: version }
+		RELEASE_VERSION: version
 	};
 };
 /**
 * Runs the package's `task` with the `RELEASE_*` environment, adding
-* `RELEASE_VERSION` when `version` is given, and returns its trimmed stdout
+* `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL` when `version` is given,
+* and returns its trimmed stdout
 */
 const runReleaseTask = async (pkg, settings, { task, version = "" }) => {
 	const name = `//${pkg.isRoot ? "" : pkg.root}:${task}`;
@@ -3776,8 +3782,12 @@ const planPackage = async ({ github, settings, task }, pkg) => {
 		return [];
 	}
 	const version = await runReleaseTask(pkg, settings, { task });
-	info(version === "" ? `${pkg.name}: nothing to release` : `${pkg.name}: ${version}`);
-	return version === "" ? [] : [{
+	if (version === "") {
+		info(`${pkg.name}: nothing to release`);
+		return [];
+	}
+	info(`${pkg.name}: ${version}`);
+	return [{
 		package: pkg.name,
 		version
 	}];
@@ -3800,8 +3810,9 @@ const plan = async (dir) => {
 		},
 		task: inputs.nextVersionTask
 	};
-	const planned = await Promise.all(packages.map(async (pkg) => planPackage(planner, pkg)));
-	setOutput("releases", planned.flat());
+	const planned = [];
+	for (const pkg of packages) planned.push(...await planPackage(planner, pkg));
+	setOutput("releases", planned);
 };
 const run = async () => {
 	try {

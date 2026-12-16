@@ -23,7 +23,7 @@ const fullRunRevisions = async (dir) => {
 		...identity,
 		"commit-tree",
 		...args
-	], dir)).trim();
+	], { cwd: dir })).trim();
 	const base = await commitTree(emptyTree, "-m", "Nothing");
 	return {
 		base,
@@ -31,7 +31,7 @@ const fullRunRevisions = async (dir) => {
 	};
 };
 /** The lines of git's output, empty ones dropped */
-const lines = async (dir, ...args) => (await capture("git", args, dir)).split("\n").filter((line) => line !== "");
+const lines = async (dir, ...args) => (await capture("git", args, { cwd: dir })).split("\n").filter((line) => line !== "");
 /**
 * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
 * share no history
@@ -42,7 +42,7 @@ const mergeBase = async (dir, ref) => {
 			"merge-base",
 			ref,
 			"HEAD"
-		], dir)).trim();
+		], { cwd: dir })).trim();
 	} catch {
 		return "";
 	}
@@ -59,7 +59,7 @@ const commitOf = async (dir, revision) => {
 			"--quiet",
 			"--end-of-options",
 			`${revision}^{commit}`
-		], dir)).trim();
+		], { cwd: dir })).trim();
 	} catch {
 		return "";
 	}
@@ -69,7 +69,7 @@ const filesChangedSince = async (dir, base) => lines(dir, "-c", "core.quotePath=
 /** Every file in HEAD, sorted */
 const allFiles = async (dir) => lines(dir, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD");
 /** Whether the clone in `dir` is shallow */
-const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], dir)).trim() === "true";
+const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], { cwd: dir })).trim() === "true";
 // affected/planner.ts
 /**
 * The affected planner: which projects a change affects, as a job matrix
@@ -106,7 +106,7 @@ const affectedTasks = async (dir, revisions, taskNames) => JSON.parse(await capt
 	revisions.head,
 	"--affected-json",
 	...taskNames.flatMap((name, index) => index === 0 ? [name] : [":::", name])
-], dir));
+], { cwd: dir }));
 /** The tasks no other selected task runs as a dependency */
 const withoutDependencies = (tasks) => {
 	const runByOthers = new Set(tasks.flatMap((task) => task.dependencies.map((dependency) => dependency.name)));
@@ -269,7 +269,7 @@ const isMissingCommand = (error) => error instanceof Error && error.cause?.code 
 /** Fails with a message naming the fix when the workflow lacks either */
 const checkPreconditions = async (dir) => {
 	try {
-		await capture("mise", ["--version"], dir);
+		await capture("mise", ["--version"], { cwd: dir });
 	} catch (error) {
 		if (isMissingCommand(error)) throw new Error("mise is not on PATH: install it in an earlier step, such as with jdx/mise-action", { cause: error });
 		throw error;

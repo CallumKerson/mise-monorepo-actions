@@ -173,7 +173,7 @@ describe('release/plan', () => {
   })
 
   describe('the root package', () => {
-    it('is named after the repository and tagged v<version>', async () => {
+    it('is named after the repository, its tags matching v<version>', async () => {
       expect.hasAssertions()
 
       const repo = await createMonorepo({
@@ -192,17 +192,13 @@ describe('release/plan', () => {
       ])
       await expect(recorded(repo.dir)).resolves.toStrictEqual({
         RELEASE_NAME: 'shop',
-        RELEASE_TAG: 'v0.1.0',
-        RELEASE_TAG_PATTERN: '^v[0-9]',
-        RELEASE_URL: 'https://github.com/acme/shop/releases/tag/v0.1.0'
+        RELEASE_TAG_PATTERN: '^v[0-9]'
       })
       await expect(
         recorded(path.join(repo.dir, 'apps/web'))
       ).resolves.toStrictEqual({
         RELEASE_NAME: 'web',
-        RELEASE_TAG: 'web-v0.1.0',
-        RELEASE_TAG_PATTERN: '^web-v[0-9]',
-        RELEASE_URL: 'https://github.com/acme/shop/releases/tag/web-v0.1.0'
+        RELEASE_TAG_PATTERN: '^web-v[0-9]'
       })
     })
 

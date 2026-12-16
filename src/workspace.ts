@@ -60,8 +60,8 @@ const splitTaskName = (name: string): { folder: string; task: string }[] => {
 /** Reads the monorepo at `dir`'s project graph and task list from mise */
 const readWorkspace = async (dir: string): Promise<Workspace> => {
   const [graphJson, tasksJson] = await Promise.all([
-    capture('mise', ['tasks', 'graph', '--json'], dir),
-    capture('mise', ['tasks', 'ls', '--all', '--json'], dir)
+    capture('mise', ['tasks', 'graph', '--json'], { cwd: dir }),
+    capture('mise', ['tasks', 'ls', '--all', '--json'], { cwd: dir })
   ])
   const graph = JSON.parse(graphJson) as GraphJson
   const tasksByFolder = Map.groupBy(
