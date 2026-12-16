@@ -27,6 +27,10 @@ concurrency:
 env:
   # Skips the pnpm install, which the release tasks don't need
   MISE_ENV: release
+  # Installing a tool the lockfile doesn't cover fails, instead of writing
+  # the new entry into .config/mise.lock, which release/prepare would find as
+  # a dirty checkout
+  MISE_LOCKED: "1"
 
 jobs:
   draft:
