@@ -113,7 +113,7 @@ const createMonorepo = async (files: Files): Promise<Monorepo> => {
   }
 
   const event = async (name: string, payload: object = {}): Promise<void> => {
-    const file = path.join(runnerTemp, 'event.json')
+    const file = path.join(home, 'event.json')
     await writeFile(file, JSON.stringify(payload))
     vi.stubEnv('GITHUB_EVENT_NAME', name)
     vi.stubEnv('GITHUB_EVENT_PATH', file)
