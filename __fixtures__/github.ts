@@ -247,6 +247,31 @@ const createRelease: Handler = (repository, { body }) => {
   return { json: releaseJson(repository, created), status: 201 }
 }
 
+/**
+ * PATCH /repos/{owner}/{repo}/releases/{id}: publishes a draft with `draft:
+ * false`. `make_latest`, `true` unless given, marks a published release as
+ * the repository's only latest one.
+ */
+const updateRelease: Handler = (repository, { body, params }) => {
+  const found = repository.releases.find(
+    (release) => release.id === Number(params.id)
+  )
+  if (found === undefined) {
+    return failure(404, 'Not Found')
+  }
+  const { draft = found.draft, make_latest: makeLatest = 'true' } = body as {
+    draft?: boolean
+    make_latest?: string
+  }
+  found.draft = draft
+  if (!draft && makeLatest === 'true') {
+    for (const release of repository.releases) {
+      release.latest = release === found
+    }
+  }
+  return { json: releaseJson(repository, found), status: 200 }
+}
+
 /** POST /repos/{owner}/{repo}/pulls */
 const createPullRequest: Handler = (repository, { body }) => {
   const { base, body: text = '', head, title } = body as Record<string, string>
@@ -441,6 +466,7 @@ const routes: [string, RegExp, Handler][] = [
   ['PATCH', repositoryPath('/pulls/(?<number>\\d+)'), updatePullRequest],
   ['GET', repositoryPath('/releases'), listReleases],
   ['POST', repositoryPath('/releases'), createRelease],
+  ['PATCH', repositoryPath('/releases/(?<id>\\d+)'), updateRelease],
   ['GET', repositoryPath('/git/ref/(?<ref>.+)'), getRef],
   ['POST', repositoryPath('/git/refs'), createRef],
   ['GET', repositoryPath('/git/tags/(?<sha>[0-9a-f]+)'), getTag],

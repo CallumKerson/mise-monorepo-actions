@@ -2,7 +2,7 @@
  * Release pull requests: everything the release actions know about the
  * GitHub side. It is the only module that talks to the GitHub API.
  */
-import { type Package, releaseTag } from './packages.js'
+import { type Package, isRootTag, releaseTag } from './packages.js'
 import { type Repository, currentRepository } from './repository.js'
 import type { FileChanges } from './git.js'
 import { createHash } from 'node:crypto'
@@ -591,6 +591,23 @@ const draftRelease = async (
   return { draft: true, id: data.id, tag: merged.tag, url: data.html_url }
 }
 
+/**
+ * Publishes the draft `release`, marking it latest only when it is the root
+ * package's, so a package's release never takes the repository's latest
+ */
+const publishRelease = async (
+  { octokit, repository }: GitHub,
+  release: Release
+): Promise<void> => {
+  await octokit.rest.repos.updateRelease({
+    draft: false,
+    make_latest: isRootTag(release.tag) ? 'true' : 'false',
+    owner: repository.owner,
+    release_id: release.id,
+    repo: repository.name
+  })
+}
+
 export {
   ResetRefusedError,
   commitChanges,
@@ -607,6 +624,7 @@ export {
   openPullRequest,
   openReleasePullRequest,
   parseReleaseTitle,
+  publishRelease,
   releaseBranch,
   releaseTitle,
   resetBranch,

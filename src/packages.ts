@@ -90,11 +90,18 @@ const readPackages = (
 const releaseTag = (pkg: Package, version: string): string =>
   pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
 
+/** A regular expression that matches the root package's tags */
+const rootTagPattern = '^v[0-9]'
+
 /** A regular expression that matches the package's tags and no others */
 const releaseTagPattern = (pkg: Package): string =>
   pkg.isRoot
-    ? '^v[0-9]'
+    ? rootTagPattern
     : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`
+
+/** Whether `tag` is a root package's tag, `v<version>` */
+const isRootTag = (tag: string): boolean =>
+  new RegExp(rootTagPattern, 'u').test(tag)
 
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format: string): PathsFormat => {
@@ -130,6 +137,7 @@ const formatPaths = (pkg: Package, format: PathsFormat): string => {
 
 export {
   formatPaths,
+  isRootTag,
   parsePathsFormat,
   readPackages,
   releaseTag,

@@ -50,8 +50,12 @@ const readPackages = (workspace, settings) => {
 };
 /** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
 const releaseTag = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`;
+/** A regular expression that matches the root package's tags */
+const rootTagPattern = "^v[0-9]";
 /** A regular expression that matches the package's tags and no others */
-const releaseTagPattern = (pkg) => pkg.isRoot ? "^v[0-9]" : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
+const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
+/** Whether `tag` is a root package's tag, `v<version>` */
+const isRootTag = (tag) => new RegExp(rootTagPattern, "u").test(tag);
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format) => {
 	if (!pathsFormats.includes(format)) throw new Error(`paths-format is ${format}, but must be one of ${pathsFormats.join(", ")}`);
@@ -4040,4 +4044,17 @@ const draftRelease = async ({ octokit, repository }, pkg, merged) => {
 		url: data.html_url
 	};
 };
-export { releaseTag as _, draftRelease as a, holdsRelease as c, openReleasePullRequest as d, releaseBranch as f, readPackages as g, parsePathsFormat as h, defaultBranchHead as i, isInMergeQueue as l, formatPaths as m, connect as n, findMergedRelease as o, updateReleasePullRequest as p, createTag as r, findPendingRelease as s, ResetRefusedError as t, openPullRequest as u, releaseTagPattern as v };
+/**
+* Publishes the draft `release`, marking it latest only when it is the root
+* package's, so a package's release never takes the repository's latest
+*/
+const publishRelease = async ({ octokit, repository }, release) => {
+	await octokit.rest.repos.updateRelease({
+		draft: false,
+		make_latest: isRootTag(release.tag) ? "true" : "false",
+		owner: repository.owner,
+		release_id: release.id,
+		repo: repository.name
+	});
+};
+export { parsePathsFormat as _, draftRelease as a, releaseTagPattern as b, findRelease as c, openPullRequest as d, openReleasePullRequest as f, formatPaths as g, updateReleasePullRequest as h, defaultBranchHead as i, holdsRelease as l, releaseBranch as m, connect as n, findMergedRelease as o, publishRelease as p, createTag as r, findPendingRelease as s, ResetRefusedError as t, isInMergeQueue as u, readPackages as v, releaseTag as y };
