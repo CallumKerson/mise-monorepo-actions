@@ -74,6 +74,11 @@ interface FakeRepository {
    * commit when the test needs one.
    */
   refs: Map<string, string>
+  /**
+   * Annotated tag objects, by SHA, and the commit each tags. A tag ref
+   * naming one of these is an annotated tag.
+   */
+  tagObjects: Map<string, string>
   /** The commits the fake made, by SHA */
   commits: Map<string, FakeCommit>
   releases: FakeRelease[]
@@ -211,6 +216,37 @@ const listReleases: Handler = (repository, request) =>
     request
   )
 
+/**
+ * POST /repos/{owner}/{repo}/releases. A release for an existing tag only:
+ * the fake doesn't create tags as GitHub does for a new one.
+ */
+const createRelease: Handler = (repository, { body }) => {
+  const {
+    body: text = '',
+    draft = false,
+    name = '',
+    tag_name: tagName = ''
+  } = body as {
+    body?: string
+    draft?: boolean
+    name?: string
+    tag_name?: string
+  }
+  if (!repository.refs.has(`tags/${tagName}`)) {
+    return failure(422, `Validation Failed: tag ${tagName} doesn't exist`)
+  }
+  const created: FakeRelease = {
+    body: text,
+    draft,
+    id: repository.releases.length + 1,
+    latest: false,
+    name,
+    tagName
+  }
+  repository.releases.push(created)
+  return { json: releaseJson(repository, created), status: 201 }
+}
+
 /** POST /repos/{owner}/{repo}/pulls */
 const createPullRequest: Handler = (repository, { body }) => {
   const { base, body: text = '', head, title } = body as Record<string, string>
@@ -264,17 +300,35 @@ const getRepository: Handler = (repository) => ({
   status: 200
 })
 
-const refJson = (ref: string, sha: string): object => ({
-  object: { sha, type: 'commit' },
+const refJson = (ref: string, sha: string, type = 'commit'): object => ({
+  object: { sha, type },
   ref: `refs/${ref}`
 })
 
-/** GET /repos/{owner}/{repo}/git/ref/{ref} */
+/** GET /repos/{owner}/{repo}/git/ref/{ref}, a tag object's type `tag` */
 const getRef: Handler = (repository, { params }) => {
   const sha = repository.refs.get(params.ref ?? '')
   return sha === undefined
     ? failure(404, 'Not Found')
-    : { json: refJson(params.ref ?? '', sha), status: 200 }
+    : {
+        json: refJson(
+          params.ref ?? '',
+          sha,
+          repository.tagObjects.has(sha) ? 'tag' : 'commit'
+        ),
+        status: 200
+      }
+}
+
+/** GET /repos/{owner}/{repo}/git/tags/{sha}: an annotated tag object */
+const getTag: Handler = (repository, { params }) => {
+  const commit = repository.tagObjects.get(params.sha ?? '')
+  return commit === undefined
+    ? failure(404, 'Not Found')
+    : {
+        json: { object: { sha: commit, type: 'commit' }, sha: params.sha },
+        status: 200
+      }
 }
 
 /** POST /repos/{owner}/{repo}/git/refs */
@@ -386,8 +440,10 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', repositoryPath('/pulls'), createPullRequest],
   ['PATCH', repositoryPath('/pulls/(?<number>\\d+)'), updatePullRequest],
   ['GET', repositoryPath('/releases'), listReleases],
+  ['POST', repositoryPath('/releases'), createRelease],
   ['GET', repositoryPath('/git/ref/(?<ref>.+)'), getRef],
   ['POST', repositoryPath('/git/refs'), createRef],
+  ['GET', repositoryPath('/git/tags/(?<sha>[0-9a-f]+)'), getTag],
   ['PATCH', repositoryPath('/git/refs/(?<ref>.+)'), updateRef],
   ['GET', repositoryPath('/compare/(?<basehead>.+)'), compare]
 ]
@@ -602,6 +658,7 @@ const createGitHub = async ({
     readOnly: false,
     refs: new Map([['heads/main', 'a'.repeat(40)]]),
     releases: [],
+    tagObjects: new Map(),
     token
   }
   const server = createServer((incoming, outgoing) => {

@@ -11,6 +11,7 @@ export default defineConfig({
   // One named entry per action; each action.yml points at its entry
   entry: {
     affected: 'affected/index.ts',
+    'release-draft': 'release/draft/index.ts',
     'release-plan': 'release/plan/index.ts',
     'release-prepare': 'release/prepare/index.ts'
   },

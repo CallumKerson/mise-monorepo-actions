@@ -1,0 +1,34 @@
+name: Release draft
+description: >-
+  Tags each merged release pull request of a mise monorepo and drafts its
+  release
+author: Callum Kerson
+
+inputs:
+  token:
+    description: >-
+      A token that can read pull requests, create tags and create releases,
+      ideally a GitHub App's, so that the tags start your workflows
+    required: true
+  next-version-task:
+    description: >-
+      The task that prints a package's next version. Every project that
+      defines it is a package
+    required: false
+    default: next-version
+  prepare-release-task:
+    description: The task that writes a package's release
+    required: false
+    default: prepare-release
+
+outputs:
+  releases:
+    description: >-
+      Each package's draft release, as a JSON array of
+      `{package, version, tag, sha, url}`, for asset and `release/publish`
+      jobs. It includes drafts that already existed, so a rerun can finish
+      them
+
+runs:
+  using: node24
+  main: ../../dist/release-draft.js

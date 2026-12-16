@@ -1,8 +1,7 @@
-import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, n as getInput, p as capture, u as dependenciesOf } from "./core-f6e0f9fe.js";
-import path from "node:path";
-import { EOL } from "os";
-import { existsSync, readFileSync } from "fs";
+import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, u as dependenciesOf } from "./core-f6e0f9fe.js";
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "fs";
+import { EOL } from "os";
 import { createRequire as __createRequire } from "node:module";
 function __require() {
 	const require = __createRequire(import.meta.url);
@@ -3725,17 +3724,31 @@ const findRelease = async ({ octokit, repository }, tag) => {
 		url: release.html_url
 	})).at(0) ?? null;
 };
-/** The package's pending release, or null when it has none */
-const findPendingRelease = async (github, pkg) => {
+/**
+* The release the package's latest merged release pull request is for, with
+* its release if it has one, or null when no release pull request has merged.
+* Fails when the pull request's title doesn't parse.
+*/
+const findMergedRelease = async (github, pkg) => {
 	const pullRequest = await latestMergedPullRequest(github, pkg);
 	if (pullRequest === null) return null;
 	const version = parseReleaseTitle(pkg, pullRequest.title);
 	const tag = releaseTag(pkg, version);
-	return await findRelease(github, tag) === null ? {
+	return {
 		pullRequest,
+		release: await findRelease(github, tag),
 		tag,
 		version
-	} : null;
+	};
+};
+/** The package's pending release, or null when it has none */
+const findPendingRelease = async (github, pkg) => {
+	const merged = await findMergedRelease(github, pkg);
+	return merged === null || merged.release !== null ? null : {
+		pullRequest: merged.pullRequest,
+		tag: merged.tag,
+		version: merged.version
+	};
 };
 /** The package's open release pull request, or null */
 const openPullRequest = async ({ octokit, repository }, pkg) => {
@@ -3961,52 +3974,66 @@ const updateReleasePullRequest = async (github, pkg, { pullRequest, release }) =
 		title
 	};
 };
-// src/release-tasks.ts
+/** The title of the package's release of `version`, as the table gives */
+const releaseName = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name} v${version}`;
 /**
-* Release tasks: runs a package's `next-version` or `prepare-release` task
-* through mise, in the package's folder, with the `RELEASE_*` environment
+* The commit the tag `tag` names, lightweight or annotated, or `''` when there
+* is no such tag
 */
-/**
-* The `RELEASE_*` environment for the package's release of `version`. Before
-* the version is known, it has no `RELEASE_VERSION`, `RELEASE_TAG` or
-* `RELEASE_URL`.
-*/
-const releaseEnvironment = (pkg, settings, version) => {
-	const environment = {
-		RELEASE_NAME: pkg.name,
-		RELEASE_PATHS: formatPaths(pkg, settings.pathsFormat),
-		RELEASE_TAG_PATTERN: releaseTagPattern(pkg)
+const taggedCommit = async ({ octokit, repository }, tag) => {
+	const repo = {
+		owner: repository.owner,
+		repo: repository.name
 	};
-	if (version === "") return environment;
-	const tag = releaseTag(pkg, version);
+	const ref = await octokit.rest.git.getRef({
+		...repo,
+		ref: `tags/${tag}`
+	}).catch((error) => {
+		if (statusOf(error) === notFound) return null;
+		throw error;
+	});
+	if (ref === null) return "";
+	const { object } = ref.data;
+	if (object.type !== "tag") return object.sha;
+	const { data } = await octokit.rest.git.getTag({
+		...repo,
+		tag_sha: object.sha
+	});
+	return data.object.sha;
+};
+/**
+* Creates the tag `tag` at `sha`, unless it exists. Returns the commit the tag
+* names, which for an existing tag may be another.
+*/
+const createTag = async (github, { sha, tag }) => {
+	const tagged = await taggedCommit(github, tag);
+	if (tagged !== "") return tagged;
+	await github.octokit.rest.git.createRef({
+		owner: github.repository.owner,
+		ref: `refs/tags/${tag}`,
+		repo: github.repository.name,
+		sha
+	});
+	return sha;
+};
+/**
+* Drafts the package's release of the pending release: its title from the
+* table, the release pull request's body as its notes
+*/
+const draftRelease = async ({ octokit, repository }, pkg, pending) => {
+	const { data } = await octokit.rest.repos.createRelease({
+		body: pending.pullRequest.body,
+		draft: true,
+		name: releaseName(pkg, pending.version),
+		owner: repository.owner,
+		repo: repository.name,
+		tag_name: pending.tag
+	});
 	return {
-		...environment,
-		RELEASE_TAG: tag,
-		RELEASE_URL: `${settings.repositoryUrl}/releases/tag/${tag}`,
-		RELEASE_VERSION: version
+		draft: true,
+		id: data.id,
+		tag: pending.tag,
+		url: data.html_url
 	};
 };
-/**
-* Runs the package's `task` with the `RELEASE_*` environment, adding
-* `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL` when `version` is given,
-* and returns its trimmed stdout
-*/
-const runReleaseTask = async (pkg, settings, { task, version = "" }) => {
-	const name = `//${pkg.isRoot ? "" : pkg.root}:${task}`;
-	return (await capture("mise", ["run", name], {
-		cwd: path.join(settings.dir, pkg.root),
-		env: releaseEnvironment(pkg, settings, version)
-	})).trim();
-};
-// release/settings.ts
-/**
-* The inputs every release action that runs a package's tasks shares
-*/
-/** Reads the shared release inputs, failing on a bad `paths-format` */
-const readReleaseInputs = () => ({
-	nextVersionTask: getInput("next-version-task", { required: true }),
-	pathsFormat: parsePathsFormat(getInput("paths-format")),
-	prepareReleaseTask: getInput("prepare-release-task", { required: true }),
-	token: getInput("token", { required: true })
-});
-export { defaultBranchHead as a, isInMergeQueue as c, releaseBranch as d, updateReleasePullRequest as f, connect as i, openPullRequest as l, runReleaseTask as n, findPendingRelease as o, readPackages as p, ResetRefusedError as r, holdsRelease as s, readReleaseInputs as t, openReleasePullRequest as u };
+export { releaseTag as _, draftRelease as a, holdsRelease as c, openReleasePullRequest as d, releaseBranch as f, readPackages as g, parsePathsFormat as h, defaultBranchHead as i, isInMergeQueue as l, formatPaths as m, connect as n, findMergedRelease as o, updateReleasePullRequest as p, createTag as r, findPendingRelease as s, ResetRefusedError as t, openPullRequest as u, releaseTagPattern as v };
