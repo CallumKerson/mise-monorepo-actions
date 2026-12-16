@@ -21,6 +21,8 @@ interface Monorepo {
   git: (...args: string[]) => Promise<string>
   /** Writes the files and commits them */
   commit: (files: Files, message?: string) => Promise<string>
+  /** Makes the run's triggering event `name`, with webhook `payload` */
+  event: (name: string, payload?: object) => Promise<void>
 }
 
 // The fixture's own commits get a fixed identity; the action gets none
@@ -61,6 +63,14 @@ const isolate = (home: string, dir: string): void => {
   vi.stubEnv('MISE_SYSTEM_CONFIG_FILE', path.join(home, 'system-mise.toml'))
   vi.stubEnv('MISE_CEILING_PATHS', path.dirname(dir))
   vi.stubEnv('MISE_TRUSTED_CONFIG_PATHS', dir)
+  for (const name of [
+    'GITHUB_BASE_REF',
+    'GITHUB_EVENT_NAME',
+    'GITHUB_EVENT_PATH',
+    'GITHUB_HEAD_REF'
+  ]) {
+    vi.stubEnv(name, undefined)
+  }
 }
 
 const writeFiles = async (dir: string, files: Files): Promise<void> => {
@@ -102,6 +112,13 @@ const createMonorepo = async (files: Files): Promise<Monorepo> => {
     return git('rev-parse', 'HEAD')
   }
 
+  const event = async (name: string, payload: object = {}): Promise<void> => {
+    const file = path.join(runnerTemp, 'event.json')
+    await writeFile(file, JSON.stringify(payload))
+    vi.stubEnv('GITHUB_EVENT_NAME', name)
+    vi.stubEnv('GITHUB_EVENT_PATH', file)
+  }
+
   await git('init', '--quiet', '--initial-branch', 'main')
   const folders = Object.keys(files)
     .filter((file) => path.basename(file) === 'mise.toml')
@@ -109,7 +126,7 @@ const createMonorepo = async (files: Files): Promise<Monorepo> => {
     .filter((folder) => folder !== '.')
   await commit({ 'mise.toml': rootConfig(folders), ...files }, 'chore: start')
 
-  return { commit, dir, git }
+  return { commit, dir, event, git }
 }
 
 /** A project's mise.toml defining the named tasks, each echoing its name */

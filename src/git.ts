@@ -30,4 +30,66 @@ const fullRunRevisions = async (
   }
 }
 
-export { fullRunRevisions }
+/** Whether git in `dir` succeeds with `args`; its output is dropped */
+const succeeds = async (dir: string, ...args: string[]): Promise<boolean> => {
+  try {
+    await capture('git', args, dir)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The lines of git's output, empty ones dropped */
+const lines = async (dir: string, ...args: string[]): Promise<string[]> =>
+  (await capture('git', args, dir)).split('\n').filter((line) => line !== '')
+
+/**
+ * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
+ * share no history
+ */
+const mergeBase = async (dir: string, ref: string): Promise<string> => {
+  try {
+    return (await capture('git', ['merge-base', ref, 'HEAD'], dir)).trim()
+  } catch {
+    return ''
+  }
+}
+
+/** Whether `revision` names a commit in the clone */
+const hasCommit = async (dir: string, revision: string): Promise<boolean> =>
+  succeeds(dir, 'cat-file', '-e', `${revision}^{commit}`)
+
+/** The files that differ between `base` and HEAD, sorted */
+const filesChangedSince = async (
+  dir: string,
+  base: string
+): Promise<string[]> =>
+  lines(dir, '-c', 'core.quotePath=false', 'diff', '--name-only', base, 'HEAD')
+
+/** Every file in HEAD, sorted */
+const allFiles = async (dir: string): Promise<string[]> =>
+  lines(
+    dir,
+    '-c',
+    'core.quotePath=false',
+    'ls-tree',
+    '-r',
+    '--name-only',
+    'HEAD'
+  )
+
+/** Whether the clone in `dir` is shallow */
+const isShallow = async (dir: string): Promise<boolean> =>
+  (
+    await capture('git', ['rev-parse', '--is-shallow-repository'], dir)
+  ).trim() === 'true'
+
+export {
+  allFiles,
+  filesChangedSince,
+  fullRunRevisions,
+  hasCommit,
+  isShallow,
+  mergeBase
+}

@@ -2,9 +2,17 @@
  * The affected action, driven as a workflow drives it: inputs in, then
  * outputs, the job summary and logs out
  */
+import {
+  type Monorepo,
+  createMonorepo,
+  tasks
+} from '../__fixtures__/monorepo.js'
 import { action, logged, setUpAction } from '../__fixtures__/core.js'
-import { createMonorepo, tasks } from '../__fixtures__/monorepo.js'
 import { describe, expect, it, vi } from 'vitest'
+import { mkdir, symlink } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import path from 'node:path'
+import { promisify } from 'node:util'
 import { run } from '../affected/main.js'
 
 vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
@@ -12,7 +20,35 @@ vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
 // Each test builds a monorepo and runs real git and mise
 vi.setConfig({ testTimeout: 30_000 })
 
+const exec = promisify(execFile)
+
 const matrix = (): unknown => JSON.parse(action().outputs.matrix ?? 'null')
+
+const changedFiles = (): unknown =>
+  JSON.parse(action().outputs['changed-files'] ?? 'null')
+
+/**
+ * Starts a pull request from `feature` into `main`, as actions/checkout leaves
+ * it: on the branch, with `main` fetched as `origin/main`. Returns the merge
+ * base, the commit the branch started from.
+ */
+const pullRequest = async (repo: Monorepo): Promise<string> => {
+  const start = await repo.git('rev-parse', 'HEAD')
+  await repo.git('checkout', '--quiet', '-b', 'feature')
+  await repo.event('pull_request', { pull_request: { base: { ref: 'main' } } })
+  return start
+}
+
+/** Moves `origin/main` on by one commit of `files`, leaving HEAD alone */
+const advanceMain = async (
+  repo: Monorepo,
+  files: Record<string, string>
+): Promise<void> => {
+  await repo.git('checkout', '--quiet', 'main')
+  await repo.commit(files)
+  await repo.git('update-ref', 'refs/remotes/origin/main', 'main')
+  await repo.git('checkout', '--quiet', 'feature')
+}
 
 describe('affected', () => {
   describe('on a full run', () => {
@@ -125,8 +161,246 @@ describe('affected', () => {
       await run()
 
       expect(logged('info')).toContain(
-        'Full run: every project counts as changed'
+        'Full run: every project counts as changed, as the full input is true'
       )
+    })
+  })
+
+  describe('on a pull request', () => {
+    it('selects only the projects its own changes affect', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      const start = await pullRequest(repo)
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      await advanceMain(repo, { 'apps/cli/index.ts': 'export {}\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(matrix()).toStrictEqual({
+        include: [{ project: 'apps/web', tasks: '//apps/web:test' }]
+      })
+      expect(action().outputs.base).toBe(start)
+      expect(changedFiles()).toStrictEqual(['apps/web/index.ts'])
+    })
+
+    it('is a full run when it has no merge base', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await pullRequest(repo)
+      await repo.git('checkout', '--quiet', '--orphan', 'unrelated')
+      await repo.commit({ 'README.md': '# Unrelated\n' })
+      await repo.git('update-ref', 'refs/remotes/origin/main', 'unrelated')
+      await repo.git('checkout', '--quiet', 'feature')
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(matrix()).toStrictEqual({
+        include: [
+          { project: 'apps/cli', tasks: '//apps/cli:test' },
+          { project: 'apps/web', tasks: '//apps/web:test' }
+        ]
+      })
+      expect(action().outputs.base).toBe('')
+      expect(changedFiles()).toStrictEqual([
+        'apps/cli/mise.toml',
+        'apps/web/mise.toml',
+        'mise.toml'
+      ])
+    })
+
+    it('is a full run when the full input is true', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await pullRequest(repo)
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [
+          { project: 'apps/cli', tasks: '//apps/cli:test' },
+          { project: 'apps/web', tasks: '//apps/web:test' }
+        ]
+      })
+      expect(action().outputs.base).toBe('')
+      expect(changedFiles()).toStrictEqual([
+        'apps/cli/mise.toml',
+        'apps/web/index.ts',
+        'apps/web/mise.toml',
+        'mise.toml'
+      ])
+    })
+  })
+
+  describe('with a base input', () => {
+    it('compares with that revision', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      const start = await repo.git('rev-parse', 'HEAD')
+      await repo.git('tag', 'checked')
+      await repo.commit({ 'apps/cli/index.ts': 'export {}\n' })
+      await repo.event('push', { before: start })
+      await setUpAction('affected', { base: 'checked' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(matrix()).toStrictEqual({
+        include: [{ project: 'apps/cli', tasks: '//apps/cli:test' }]
+      })
+      expect(action().outputs.base).toBe(start)
+      expect(changedFiles()).toStrictEqual(['apps/cli/index.ts'])
+    })
+
+    it('fails when the revision is not in the checkout', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await setUpAction('affected', { base: 'missing' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'The base input, missing, names no commit in the checkout'
+      )
+      expect(action().outputs).toStrictEqual({})
+    })
+  })
+
+  describe('on a push', () => {
+    it('is a full run whose changed files are those since before', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      const before = await repo.git('rev-parse', 'HEAD')
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      await repo.event('push', { before })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [
+          { project: 'apps/cli', tasks: '//apps/cli:test' },
+          { project: 'apps/web', tasks: '//apps/web:test' }
+        ]
+      })
+      expect(action().outputs.base).toBe('')
+      expect(changedFiles()).toStrictEqual(['apps/web/index.ts'])
+    })
+
+    it('changes every file when before is not in the clone', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await repo.event('push', { before: '0'.repeat(40) })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(changedFiles()).toStrictEqual(['apps/web/mise.toml', 'mise.toml'])
+    })
+  })
+
+  it.each(['schedule', 'workflow_dispatch'])(
+    'is a full run on a %s event',
+    async (eventName) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      await repo.event(eventName)
+      await setUpAction('affected')
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [
+          { project: 'apps/cli', tasks: '//apps/cli:test' },
+          { project: 'apps/web', tasks: '//apps/web:test' }
+        ]
+      })
+      expect(action().outputs.base).toBe('')
+      expect(changedFiles()).toStrictEqual([
+        'apps/cli/mise.toml',
+        'apps/web/index.ts',
+        'apps/web/mise.toml',
+        'mise.toml'
+      ])
+    }
+  )
+
+  describe('fails naming the fix', () => {
+    it('when mise is not on PATH', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      const bin = path.join(repo.dir, '..', 'bin')
+      const { stdout: git } = await exec('which', ['git'])
+      await mkdir(bin)
+      await symlink(git.trim(), path.join(bin, 'git'))
+      vi.stubEnv('PATH', bin)
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'mise is not on PATH: install it in an earlier step, such as with jdx/mise-action'
+      )
+      expect(action().outputs).toStrictEqual({})
+    })
+
+    it('when the checkout is shallow', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      const shallow = path.join(repo.dir, '..', 'shallow')
+      await exec('git', [
+        'clone',
+        '--quiet',
+        '--depth',
+        '1',
+        `file://${repo.dir}`,
+        shallow
+      ])
+      vi.stubEnv('GITHUB_WORKSPACE', shallow)
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'The checkout is shallow: set fetch-depth: 0 on actions/checkout'
+      )
+      expect(action().outputs).toStrictEqual({})
     })
   })
 
