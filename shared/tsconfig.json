@@ -2,7 +2,6 @@
   "extends": "../tsconfig.json",
   "include": [
     ".",
-    "../__fixtures__",
     "../.config/vitest.config.ts",
     "../tsdown.config.ts"
   ]

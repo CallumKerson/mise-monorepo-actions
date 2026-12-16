@@ -14,7 +14,7 @@ GitHub Actions for monorepos that use mise tasks.
 ## Layout
 
 The mise monorepo has two release packages and a shared library. The
-root Node project owns the toolchain and fixtures.
+root Node project owns only the toolchain.
 
 - `affected/`: the `affected` action, its `action.yml` and its own source.
 - `release/`: the release actions, each under its own folder.
@@ -36,21 +36,21 @@ repository.
 
 Each project has a `verify` task, which runs its own `typecheck` (its
 `tsconfig.json` extends the root one) and then its tests.
-`shared/tsconfig.json` also includes the root files, the fixtures and the
-vitest and tsdown configs, as no other job covers them. Tests import only
+`shared/tsconfig.json` also includes the root vitest and tsdown configs, as
+no other job covers them. Tests import only
 their own package and `shared/`, never another package. `shared/` tests
 `checkMise` directly; each package tests that its actions run it first.
 Each package has an entry point test that runs its committed `dist/`
-entries the way GitHub does, through `__fixtures__/entry.ts`. Tests drive
+entries the way GitHub does, through `shared/__fixtures__/entry.ts`. Tests drive
 each action's `run()`, asserting only on its outputs, job summary, logs, the
 files it changed and the fake GitHub repository's state. Tests for
 `affected` can run each job in the returned matrix with real mise to check
 which gate tasks run and how often.
-`__fixtures__/monorepo.ts` builds a fixture monorepo
-with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
-fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
-HTTP server holding one in-memory repository; `__fixtures__/mise.ts` puts a
-fake or missing mise on PATH. Only
+Fixtures live with the package that uses them. In `shared/__fixtures__/`,
+`monorepo.ts` builds a fixture monorepo with real git and mise in a
+temporary directory, `core.ts` is a fake `@actions/core`, and `mise.ts`
+puts a fake or missing mise on PATH. `release/__fixtures__/github.ts` is a
+fake GitHub API, a local HTTP server holding one in-memory repository. Only
 `release/release-pull-requests.ts` exposes the GitHub interface to the actions.
 Its private modules in `release/github/` handle the shared client and branch
 lookup, pull request discovery, release proposal writes, and tag and release

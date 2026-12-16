@@ -1,9 +1,9 @@
 /**
  * The committed dist/ entry point runs as GitHub runs it
  */
-import { createMonorepo, tasks } from '../../__fixtures__/monorepo.js'
+import { createMonorepo, tasks } from '../../shared/__fixtures__/monorepo.js'
 import { describe, expect, it, vi } from 'vitest'
-import { runEntry } from '../../__fixtures__/entry.js'
+import { runEntry } from '../../shared/__fixtures__/entry.js'
 
 // Builds a monorepo and runs real git and mise
 vi.setConfig({ testTimeout: 30_000 })

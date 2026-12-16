@@ -23,7 +23,7 @@ const runEntry = async (
   cwd: string,
   inputs: Record<string, string> = {}
 ): Promise<(name: string) => string> => {
-  const dir = path.resolve(import.meta.dirname, '..', action)
+  const dir = path.resolve(import.meta.dirname, '..', '..', action)
   const output = path.join(cwd, '.git', 'action-output')
   const summary = path.join(cwd, '.git', 'action-summary')
   const metadata = parse(

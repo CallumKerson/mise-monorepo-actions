@@ -21,7 +21,7 @@ CI uses `./affected` to plan one job per affected project on pull requests
 and every job on main, so its workflow doubles as an example. A package
 change selects just that package. Changes to the shared library select the
 library and both consumers. A root file change, such as a linter config, a
-tool version or a fixture, selects the root and all three packages. Each
+tool version or the lockfile, selects the root and all three packages. Each
 package runs its `verify` task twice: once with the latest mise and once with
 the oldest the actions support. The root's `verify`, defined only in the `ci`
 mise environment, runs hk on every file. The lint job runs `mise run lint`,

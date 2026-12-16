@@ -1,15 +1,15 @@
 /**
  * The affected action checks, before anything else, that mise is on PATH and new enough
  */
-import { action, setUpAction } from '../../__fixtures__/core.js'
-import { createMonorepo, tasks } from '../../__fixtures__/monorepo.js'
+import { action, setUpAction } from '../../shared/__fixtures__/core.js'
+import { createMonorepo, tasks } from '../../shared/__fixtures__/monorepo.js'
 import { describe, expect, it, vi } from 'vitest'
-import { fakeMise, hideMise } from '../../__fixtures__/mise.js'
+import { fakeMise, hideMise } from '../../shared/__fixtures__/mise.js'
 import { run } from '../main.js'
 
 vi.mock(
   import('@actions/core'),
-  async () => import('../../__fixtures__/core.js')
+  async () => import('../../shared/__fixtures__/core.js')
 )
 
 // Each test builds a monorepo with real git

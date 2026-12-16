@@ -3,9 +3,9 @@
  * through a whole release
  */
 import { describe, expect, it, vi } from 'vitest'
-import { createGitHub } from '../../__fixtures__/github.js'
-import { createMonorepo } from '../../__fixtures__/monorepo.js'
-import { runEntry } from '../../__fixtures__/entry.js'
+import { createGitHub } from '../__fixtures__/github.js'
+import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
+import { runEntry } from '../../shared/__fixtures__/entry.js'
 
 // Builds a monorepo and runs real git and mise
 vi.setConfig({ testTimeout: 30_000 })

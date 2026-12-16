@@ -86,8 +86,8 @@ run = "pnpm exec tsdown"
 run = 'mise -E ci run --affected --affected-base "${TEST_BASE:-origin/main}" verify'
 
 # Each package type checks its own folder and everything it imports. The root
-# files (fixtures, vitest and tsdown configs) have no job of their own, so
-# shared/tsconfig.json includes them: CI selects shared whenever they change.
+# vitest and tsdown configs have no job of their own, so shared/tsconfig.json
+# includes them: CI selects shared whenever they change.
 [task_templates.package-typecheck]
 run = "pnpm exec tsc --noEmit -p ."
 

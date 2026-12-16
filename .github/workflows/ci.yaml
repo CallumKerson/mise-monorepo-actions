@@ -25,7 +25,7 @@ env:
   # shared/mise.ts. The shared tests fail when the two differ.
   MINIMUM_MISE: 2026.12.8
   # Adds the root's verify task, and makes the root a dependency of shared/,
-  # so a root file change (a linter config, a tool version, a fixture) plans
+  # so a root file change (a linter config, a tool version, the lockfile) plans
   # the root and every package (.config/mise.ci.toml)
   MISE_ENV: ci
 

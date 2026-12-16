@@ -1,4 +1,7 @@
-import { type Monorepo, createMonorepo } from '../../__fixtures__/monorepo.js'
+import {
+  type Monorepo,
+  createMonorepo
+} from '../../shared/__fixtures__/monorepo.js'
 import { describe, expect, it, vi } from 'vitest'
 import { execFile } from 'node:child_process'
 import path from 'node:path'

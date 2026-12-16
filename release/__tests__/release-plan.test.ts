@@ -2,17 +2,17 @@
  * The release/plan action, driven as a workflow drives it: a fixture monorepo
  * and a fake GitHub repository in, then outputs and logs out
  */
-import { action, logged, setUpAction } from '../../__fixtures__/core.js'
+import { action, logged, setUpAction } from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createGitHub } from '../../__fixtures__/github.js'
-import { createMonorepo } from '../../__fixtures__/monorepo.js'
+import { createGitHub } from '../__fixtures__/github.js'
+import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
 import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { run } from '../plan/main.js'
 
 vi.mock(
   import('@actions/core'),
-  async () => import('../../__fixtures__/core.js')
+  async () => import('../../shared/__fixtures__/core.js')
 )
 
 // Each test builds a monorepo and runs real git and mise

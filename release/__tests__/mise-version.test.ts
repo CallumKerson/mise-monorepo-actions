@@ -2,18 +2,18 @@
  * Every release action that runs mise checks, before anything else, that
  * mise is on PATH and new enough. release/publish runs no mise.
  */
-import { action, setUpAction } from '../../__fixtures__/core.js'
+import { action, setUpAction } from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
-import { fakeMise, hideMise } from '../../__fixtures__/mise.js'
-import { createGitHub } from '../../__fixtures__/github.js'
-import { createMonorepo } from '../../__fixtures__/monorepo.js'
+import { fakeMise, hideMise } from '../../shared/__fixtures__/mise.js'
+import { createGitHub } from '../__fixtures__/github.js'
+import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
 import { run as draft } from '../draft/main.js'
 import { run as plan } from '../plan/main.js'
 import { run as prepare } from '../prepare/main.js'
 
 vi.mock(
   import('@actions/core'),
-  async () => import('../../__fixtures__/core.js')
+  async () => import('../../shared/__fixtures__/core.js')
 )
 
 // Each test builds a monorepo with real git

@@ -5,7 +5,7 @@
  * show.
  *
  * Use it with:
- *   vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
+ *   vi.mock(import('@actions/core'), async () => import('../../shared/__fixtures__/core.js'))
  */
 import type * as Core from '@actions/core'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -37,7 +37,7 @@ const state: ActionState = {
   outputs: {}
 }
 
-const repositoryRoot = path.resolve(import.meta.dirname, '..')
+const repositoryRoot = path.resolve(import.meta.dirname, '..', '..')
 
 /*
  * The real summary remembers the first file it writes to, so every test in a

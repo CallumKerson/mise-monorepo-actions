@@ -6,13 +6,13 @@ import {
   type Monorepo,
   createMonorepo,
   tasks
-} from '../../__fixtures__/monorepo.js'
+} from '../../shared/__fixtures__/monorepo.js'
 import {
   action,
   logged,
   setUpAction,
   summaryText
-} from '../../__fixtures__/core.js'
+} from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
 import { execFile } from 'node:child_process'
 import path from 'node:path'
@@ -21,7 +21,7 @@ import { run } from '../main.js'
 
 vi.mock(
   import('@actions/core'),
-  async () => import('../../__fixtures__/core.js')
+  async () => import('../../shared/__fixtures__/core.js')
 )
 
 // Each test builds a monorepo and runs real git and mise

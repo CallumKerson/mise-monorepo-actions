@@ -3,7 +3,7 @@
  * fails naming the fix
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fakeMise, hideMise } from '../../__fixtures__/mise.js'
+import { fakeMise, hideMise } from '../__fixtures__/mise.js'
 import { checkMise } from '../mise.js'
 import { parse } from 'yaml'
 import { readFile } from 'node:fs/promises'
