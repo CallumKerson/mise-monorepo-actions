@@ -1190,8 +1190,8 @@ const readCheckedWorkspace = async (dir, gateTask) => {
 };
 /** Plans the run for the monorepo at `dir` and sets the outputs */
 const planAndOutput = async (dir) => {
-	const tasks = readTasks();
 	await checkPreconditions(dir);
+	const tasks = readTasks();
 	const disableTools = await readDisableTools(dir, getInput("disable-tools-file"));
 	const range = await chooseRange(dir, {
 		base: getInput("base"),
