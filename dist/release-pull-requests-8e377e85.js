@@ -3974,11 +3974,14 @@ const updateReleasePullRequest = async (github, pkg, { pullRequest, release }) =
 		title
 	};
 };
-/** The title of the package's release of `version`, as the table gives */
+/**
+* The title of the package's release of `version`: `v<version>` for the root
+* package, else `<name> v<version>`
+*/
 const releaseName = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name} v${version}`;
 /**
-* The commit the tag `tag` names, lightweight or annotated, or `''` when there
-* is no such tag
+* The commit the tag `tag` names, lightweight or annotated, or `null` when
+* there is no such tag
 */
 const taggedCommit = async ({ octokit, repository }, tag) => {
 	const repo = {
@@ -3992,7 +3995,7 @@ const taggedCommit = async ({ octokit, repository }, tag) => {
 		if (statusOf(error) === notFound) return null;
 		throw error;
 	});
-	if (ref === null) return "";
+	if (ref === null) return null;
 	const { object } = ref.data;
 	if (object.type !== "tag") return object.sha;
 	const { data } = await octokit.rest.git.getTag({
@@ -4007,7 +4010,7 @@ const taggedCommit = async ({ octokit, repository }, tag) => {
 */
 const createTag = async (github, { sha, tag }) => {
 	const tagged = await taggedCommit(github, tag);
-	if (tagged !== "") return tagged;
+	if (tagged !== null) return tagged;
 	await github.octokit.rest.git.createRef({
 		owner: github.repository.owner,
 		ref: `refs/tags/${tag}`,
@@ -4017,22 +4020,23 @@ const createTag = async (github, { sha, tag }) => {
 	return sha;
 };
 /**
-* Drafts the package's release of the pending release: its title from the
-* table, the release pull request's body as its notes
+* Drafts the package's release of the merged release: titled `v<version>`
+* for the root package, else `<name> v<version>`, with the release pull
+* request's body as its notes
 */
-const draftRelease = async ({ octokit, repository }, pkg, pending) => {
+const draftRelease = async ({ octokit, repository }, pkg, merged) => {
 	const { data } = await octokit.rest.repos.createRelease({
-		body: pending.pullRequest.body,
+		body: merged.pullRequest.body,
 		draft: true,
-		name: releaseName(pkg, pending.version),
+		name: releaseName(pkg, merged.version),
 		owner: repository.owner,
 		repo: repository.name,
-		tag_name: pending.tag
+		tag_name: merged.tag
 	});
 	return {
 		draft: true,
 		id: data.id,
-		tag: pending.tag,
+		tag: merged.tag,
 		url: data.html_url
 	};
 };

@@ -300,7 +300,7 @@ const getRepository: Handler = (repository) => ({
   status: 200
 })
 
-const refJson = (ref: string, sha: string, type = 'commit'): object => ({
+const refJson = (ref: string, sha: string, type: string): object => ({
   object: { sha, type },
   ref: `refs/${ref}`
 })
@@ -339,7 +339,7 @@ const createRef: Handler = (repository, { body }) => {
     return failure(422, 'Reference already exists')
   }
   repository.refs.set(name, sha)
-  return { json: refJson(name, sha), status: 201 }
+  return { json: refJson(name, sha, 'commit'), status: 201 }
 }
 
 /**
@@ -363,7 +363,7 @@ const updateRef: Handler = (repository, { body, params }) => {
     return failure(422, 'Update is not a fast forward')
   }
   repository.refs.set(name, sha)
-  return { json: refJson(name, sha), status: 200 }
+  return { json: refJson(name, sha, 'commit'), status: 200 }
 }
 
 /** The SHA a revision names: a branch, or a commit SHA as it is */
