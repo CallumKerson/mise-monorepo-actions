@@ -1,1 +1,8 @@
 # The release package: the release actions and their source
+
+[env]
+RELEASE_EXTRA_PATHS = '["package.json", "pnpm-lock.yaml"]'
+
+[tasks]
+next-version = { extends = "self-next-version" }
+prepare-release = { extends = "self-prepare-release" }

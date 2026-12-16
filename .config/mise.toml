@@ -70,3 +70,15 @@ run = "pnpm exec vitest run --config .config/vitest.config.ts"
 [tasks.build]
 description = "Bundles every action into dist/"
 run = "pnpm exec tsdown"
+
+# These local templates avoid requiring a release tag for the first release.
+# Both release projects are one directory below the repository root.
+[task_templates.self-next-version]
+file = "../release/tasks/release.py"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "next-version" }
+
+[task_templates.self-prepare-release]
+file = "../release/tasks/release.py"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "prepare-release" }

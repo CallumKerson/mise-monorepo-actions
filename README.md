@@ -127,6 +127,11 @@ both paths of renames. When no event base is available, they use the full tree.
 
 ## Releases
 
+Pin to the full commit SHA of the release you use and add its tag as a
+version comment. In these release workflow examples, replace the 40 zeroes
+with the SHA of the published `release-v<version>` tag and update the
+comment to match. The zeroes are placeholders for the first published release.
+
 `release/draft` tags each merged release pull request and drafts its
 release, `release/plan` lists the packages with something to release, and
 `release/prepare` opens one package's release pull request, so run it over
@@ -215,7 +220,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - id: draft
-        uses: CallumKerson/mise-monorepo-actions/release/draft@release-v1
+        uses: CallumKerson/mise-monorepo-actions/release/draft@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           token: ${{ steps.app-token.outputs.token }}
 
@@ -230,7 +235,7 @@ jobs:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/release/plan@release-v1
+        uses: CallumKerson/mise-monorepo-actions/release/plan@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           token: ${{ github.token }}
 
@@ -255,7 +260,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
-      - uses: CallumKerson/mise-monorepo-actions/release/prepare@release-v1
+      - uses: CallumKerson/mise-monorepo-actions/release/prepare@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.app-token.outputs.token }}
@@ -337,6 +342,23 @@ env = { RELEASE_TASK = "prepare-release" }
 run = 'python3 "$(git rev-parse --show-toplevel)/.release-tasks/release.py"'
 ```
 
+### Releasing this repository
+
+This repo uses the local actions from its committed `dist/` on `main`.
+The `affected` and `release` projects extend the local git-cliff tasks and
+publish independently as `affected-v<version>` and `release-v<version>`.
+Changes to `package.json` or `pnpm-lock.yaml` belong to both histories.
+The root has no release tasks and never gets a bare `v<version>` tag.
+
+Install a GitHub App with repository Contents and Pull requests read/write
+permissions. Set `RELEASE_APP_CLIENT_ID` as an Actions variable and
+`RELEASE_APP_PRIVATE_KEY` as an Actions secret. The Release workflow runs on
+pushes to `main` once the variable is present. It can also be started from
+`main` with the Run workflow button. It drafts merged release pull requests,
+fetches their tags before planning, prepares the proposals in a matrix and
+publishes the drafts. This repo ships its action bundles in Git and needs no
+release asset build.
+
 ## Publishing releases
 
 `release/publish` publishes the draft release for one `tag`, so call it once
@@ -398,7 +420,7 @@ when `release/draft` lists the package:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           tag: ${{ needs.web-assets.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -465,7 +487,7 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag: ${{ inputs.tag }}
@@ -530,7 +552,7 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           tag: ${{ matrix.tag }}
           token: ${{ steps.app-token.outputs.token }}
