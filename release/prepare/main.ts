@@ -3,10 +3,11 @@
  * request
  */
 import {
+  type BranchHead,
   type GitHub,
   type ProposedRelease,
   type PullRequest,
-  ResetRefusedError,
+  SkipReleaseError,
   connect,
   defaultBranchHead,
   findPendingRelease,
@@ -14,7 +15,6 @@ import {
   isInMergeQueue,
   openPullRequest,
   openReleasePullRequest,
-  releaseBranch,
   updateReleasePullRequest
 } from '../../src/release-pull-requests.js'
 import { type Package, readPackages } from '../../src/packages.js'
@@ -70,8 +70,9 @@ const findPackage = (packages: Package[], name: string): Package => {
 const writeRelease = async (
   { prepareReleaseTask, settings }: Preparer,
   pkg: Package,
-  version: string
+  { base, version }: { base: BranchHead; version: string }
 ): Promise<ProposedRelease> => ({
+  base,
   body: await runReleaseTask(pkg, settings, {
     task: prepareReleaseTask,
     version
@@ -80,21 +81,16 @@ const writeRelease = async (
   version
 })
 
-/**
- * The outcome of a run whose reset of `release/<name>` GitHub refused: a skip,
- * with a warning, so the next push retries it. Rethrows any other error.
- */
-const skipRefused = (
+/** Warns when a release write was skipped. Rethrows any other error. */
+const skipWrite = (
   pkg: Package,
   error: unknown,
   outcome: Omit<Outcome, 'operation'>
 ): Outcome => {
-  if (!(error instanceof ResetRefusedError)) {
+  if (!(error instanceof SkipReleaseError)) {
     throw error
   }
-  warning(
-    `${pkg.name}: skipped, as GitHub refused to reset ${releaseBranch(pkg)}: ${error.message}; the next push retries it`
-  )
+  warning(`${pkg.name}: skipped, as ${error.message}`)
   return { ...outcome, operation: 'skipped' }
 }
 
@@ -113,7 +109,7 @@ const openRelease = async (
     info(`${pkg.name}: opened pull request #${created.number} for ${version}`)
     return { operation: 'created', pullRequest: created, version }
   } catch (error: unknown) {
-    return skipRefused(pkg, error, { pullRequest: null, version })
+    return skipWrite(pkg, error, { pullRequest: null, version })
   }
 }
 
@@ -135,7 +131,7 @@ const updateRelease = async (
     info(`${pkg.name}: updated pull request #${open.number} for ${version}`)
     return { operation: 'updated', pullRequest: updated, version }
   } catch (error: unknown) {
-    return skipRefused(pkg, error, { pullRequest: open, version })
+    return skipWrite(pkg, error, { pullRequest: open, version })
   }
 }
 
@@ -181,7 +177,7 @@ const proposeRelease = async (
     )
     return { operation: 'skipped', pullRequest: null, version }
   }
-  const release = await writeRelease(preparer, pkg, version)
+  const release = await writeRelease(preparer, pkg, { base, version })
   const open = await openPullRequest(github, pkg)
   return open === null
     ? openRelease(github, pkg, release)

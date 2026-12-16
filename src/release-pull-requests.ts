@@ -19,12 +19,9 @@ const notFound = 404
 /** The status GitHub gives when the token lacks a permission */
 const forbidden = 403
 
-/**
- * GitHub refused to move a release branch, as a ruleset or branch protection
- * can. Its message is GitHub's, with a hint when the token may be at fault.
- */
-class ResetRefusedError extends Error {
-  public override name = 'ResetRefusedError'
+/** The release branch could not be written and a later push can retry */
+class SkipReleaseError extends Error {
+  public override name = 'SkipReleaseError'
 }
 
 /** The HTTP status of a failed request, or 0 when it got no reply */
@@ -50,6 +47,8 @@ interface PullRequest {
 
 /** A release pull request as `prepare-release` would have it */
 interface ProposedRelease {
+  /** The default branch and commit the files were prepared against */
+  base: BranchHead
   version: string
   /** `prepare-release`'s stdout */
   body: string
@@ -244,7 +243,7 @@ const defaultBranchHead = async ({
 }
 
 /**
- * Force-moves the existing `branch` to `sha`. Throws a ResetRefusedError when
+ * Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
  * GitHub refuses to move it.
  */
 const forceBranch = async (
@@ -264,10 +263,12 @@ const forceBranch = async (
     // A 4xx is GitHub refusing the move, not failing to answer
     if (status >= firstClientError && status < firstServerError) {
       const { message } = error as Error
-      throw new ResetRefusedError(
+      const hint =
         status === forbidden
-          ? `${message} (the token may lack contents write permission)`
-          : message,
+          ? ' (the token may lack contents write permission)'
+          : ''
+      throw new SkipReleaseError(
+        `GitHub refused to reset ${branch}: ${message}${hint}; the next push retries it`,
         { cause: error }
       )
     }
@@ -277,7 +278,7 @@ const forceBranch = async (
 
 /**
  * Points `branch` at `sha`, creating it or force-moving it. Throws a
- * ResetRefusedError when GitHub refuses to move it.
+ * SkipReleaseError when GitHub refuses to move it.
  */
 const resetBranch = async (github: GitHub, head: BranchHead): Promise<void> => {
   const repo = { owner: github.repository.owner, repo: github.repository.name }
@@ -428,8 +429,11 @@ const holdsRelease = async (
   ) {
     return false
   }
-  const base = await defaultBranchHead(github)
-  const held = await changesBetween(github, base.sha, pullRequest.headSha)
+  const held = await changesBetween(
+    github,
+    release.base.sha,
+    pullRequest.headSha
+  )
   // A list the compare API may have cut short can't show it holds the release
   return (
     held !== null && held.join('\n') === changeList(release.changes).join('\n')
@@ -437,16 +441,19 @@ const holdsRelease = async (
 }
 
 /**
- * Points `release/<name>` at the default branch's head and commits the
- * release's changes on it. Returns the default branch, the new commit and the
- * release's title.
+ * Commits the release on the exact base used to prepare it. Recheck before
+ * writing, then keep that base even if the default branch moves mid-write.
  */
 const commitRelease = async (
   github: GitHub,
   pkg: Package,
   release: ProposedRelease
 ): Promise<{ base: BranchHead; headSha: string; title: string }> => {
-  const base = await defaultBranchHead(github)
+  const { base } = release
+  const current = await defaultBranchHead(github)
+  if (current.branch !== base.branch || current.sha !== base.sha) {
+    throw new SkipReleaseError('the default branch changed during preparation')
+  }
   const branch = releaseBranch(pkg)
   const title = releaseTitle(pkg, release.version)
   await resetBranch(github, { branch, sha: base.sha })
@@ -610,7 +617,7 @@ const publishRelease = async (
 }
 
 export {
-  ResetRefusedError,
+  SkipReleaseError,
   commitChanges,
   connect,
   createTag,

@@ -51,6 +51,37 @@ const webMonorepo = async (
 
 describe('release/prepare', () => {
   describe('with no open release pull request', () => {
+    it('skips opening one when the default branch advances during preparation', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      github.repository.afterDefaultBranchRead = (): void => {
+        github.repository.refs.set('heads/main', 'c'.repeat(40))
+      }
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action()).toMatchObject({
+        failure: undefined,
+        outputs: {
+          operation: 'skipped',
+          'pull-request-number': '',
+          'pull-request-url': '',
+          version: '1.2.0'
+        }
+      })
+      expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+      expect(github.repository.pullRequests).toStrictEqual([])
+      expect(github.repository.commits.size).toBe(0)
+      expect(logged('warning')).toContain(
+        'web: skipped, as the default branch changed during preparation'
+      )
+    })
+
     it('commits the changed files to release/<name> and opens one', async () => {
       expect.hasAssertions()
 
@@ -212,6 +243,58 @@ describe('release/prepare', () => {
   })
 
   describe('with an open release pull request', () => {
+    it.each(['push', 'default branch switch'])(
+      'leaves the branch and pull request untouched after a %s during preparation',
+      async (change) => {
+        expect.hasAssertions()
+
+        const { github, repo } = await webMonorepo()
+        const head = 'b'.repeat(40)
+        github.repository.refs.set('heads/release/web', head)
+        github.addPullRequest({
+          body: 'Original notes',
+          head: 'release/web',
+          title: 'chore(release): web v1.1.1'
+        })
+        const checkout = await repo.git('rev-parse', 'HEAD')
+        github.repository.afterDefaultBranchRead = (): void => {
+          if (change === 'push') {
+            github.repository.refs.set('heads/main', 'c'.repeat(40))
+          } else {
+            github.repository.defaultBranch = 'trunk'
+            github.repository.refs.set('heads/trunk', checkout)
+          }
+        }
+        await setUpAction('release/prepare', {
+          package: 'web',
+          token: 'test-token'
+        })
+
+        await run()
+
+        expect(action()).toMatchObject({
+          failure: undefined,
+          outputs: {
+            operation: 'skipped',
+            'pull-request-number': '1',
+            'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+            version: '1.2.0'
+          }
+        })
+        expect(github.repository.refs.get('heads/release/web')).toBe(head)
+        expect(github.repository.commits.size).toBe(0)
+        expect(github.repository.pullRequests).toMatchObject([
+          {
+            body: 'Original notes',
+            title: 'chore(release): web v1.1.1'
+          }
+        ])
+        expect(logged('warning')).toContain(
+          'web: skipped, as the default branch changed during preparation'
+        )
+      }
+    )
+
     it('resets release/<name> and updates it when the version changes', async () => {
       expect.hasAssertions()
 
