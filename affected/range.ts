@@ -2,13 +2,7 @@
  * What a run compares: the base revision the event's changes are measured
  * from, or a full run, and the files the event itself changed
  */
-import {
-  allFiles,
-  filesChangedSince,
-  hasCommit,
-  mergeBase
-} from '../src/git.js'
-import { capture } from '../src/exec.js'
+import { allFiles, commitOf, filesChangedSince, mergeBase } from '../src/git.js'
 import { readFile } from 'node:fs/promises'
 
 interface Range {
@@ -33,8 +27,6 @@ interface Payload {
   pull_request?: { base?: { ref?: string } }
 }
 
-const pullRequestEvents = new Set(['pull_request', 'pull_request_target'])
-
 /** The triggering event's name and payload, as the runner provides them */
 const readEvent = async (): Promise<{ name: string; payload: Payload }> => {
   const name = process.env.GITHUB_EVENT_NAME ?? ''
@@ -49,14 +41,15 @@ const fullRun = async (
   dir: string,
   reason: string,
   before = ''
-): Promise<Range> => ({
-  base: '',
-  changedFiles:
-    before !== '' && (await hasCommit(dir, before))
-      ? await filesChangedSince(dir, before)
-      : await allFiles(dir),
-  reason
-})
+): Promise<Range> => {
+  const since = before === '' ? '' : await commitOf(dir, before)
+  return {
+    base: '',
+    changedFiles:
+      since === '' ? await allFiles(dir) : await filesChangedSince(dir, since),
+    reason
+  }
+}
 
 /** A run that compares HEAD with `base` */
 const comparedRun = async (
@@ -69,45 +62,74 @@ const comparedRun = async (
   reason
 })
 
-/** A run that compares HEAD with the commit the base input names */
-const baseInputRun = async (dir: string, revision: string): Promise<Range> => {
-  if (!(await hasCommit(dir, revision))) {
-    throw new Error(
-      `The base input, ${revision}, names no commit in the checkout`
-    )
+/** The run a pull request calls for: from its merge base with its base branch */
+const pullRequestRun = async (
+  dir: string,
+  payload: Payload
+): Promise<Range> => {
+  const branch =
+    payload.pull_request?.base?.ref ?? process.env.GITHUB_BASE_REF ?? ''
+  if (branch === '') {
+    return fullRun(dir, 'the pull request names no base branch')
   }
-  const base = (
-    await capture('git', ['rev-parse', `${revision}^{commit}`], dir)
-  ).trim()
-  return comparedRun(dir, base, `the base input is ${revision}`)
+  const target = `origin/${branch}`
+  const base = await mergeBase(dir, target)
+  return base === ''
+    ? fullRun(dir, `the pull request has no merge base with ${target}`)
+    : comparedRun(dir, base, `the merge base with ${target}`)
 }
 
-/** The run the triggering event calls for */
+/**
+ * The run the triggering event calls for. `pull_request_target` runs check
+ * out the base branch, not the pull request, so they are full runs.
+ */
 const eventRun = async (dir: string): Promise<Range> => {
   const { name, payload } = await readEvent()
-  if (pullRequestEvents.has(name)) {
-    const target = `origin/${payload.pull_request?.base?.ref ?? ''}`
-    const base = await mergeBase(dir, target)
-    return base === ''
-      ? fullRun(dir, `the pull request has no merge base with ${target}`)
-      : comparedRun(dir, base, `the merge base with ${target}`)
+  if (name === 'pull_request') {
+    return pullRequestRun(dir, payload)
   }
   if (name === 'push') {
     return fullRun(dir, 'a push is a full run', payload.before)
   }
-  return fullRun(dir, `a ${name || 'run with no'} event is a full run`)
+  return fullRun(
+    dir,
+    name === ''
+      ? 'a run with no event is a full run'
+      : `a ${name} event is a full run`
+  )
 }
 
-/** Works out what the run at `dir` compares, from its inputs and its event */
+/** The commit the base input names; fails when the checkout has none */
+const baseInputCommit = async (
+  dir: string,
+  revision: string
+): Promise<string> => {
+  const base = await commitOf(dir, revision)
+  if (base === '') {
+    throw new Error(
+      `The base input, ${revision}, names no commit in the checkout`
+    )
+  }
+  return base
+}
+
+/**
+ * Works out what the run at `dir` compares, from its inputs and its event.
+ * The inputs change only the revision the plan compares with: the changed
+ * files are always the event's own.
+ */
 const chooseRange = async (dir: string, inputs: Inputs): Promise<Range> => {
   if (inputs.full) {
-    return fullRun(dir, 'the full input is true')
+    const { changedFiles } = await eventRun(dir)
+    return { base: '', changedFiles, reason: 'the full input is true' }
   }
   if (inputs.base !== '') {
-    return baseInputRun(dir, inputs.base)
+    const base = await baseInputCommit(dir, inputs.base)
+    const { changedFiles } = await eventRun(dir)
+    return { base, changedFiles, reason: `the base input is ${inputs.base}` }
   }
   return eventRun(dir)
 }
 
 export { chooseRange }
-export type { Inputs, Range }
+export type { Range }

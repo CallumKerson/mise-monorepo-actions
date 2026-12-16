@@ -63,15 +63,6 @@ const fullRunRevisions = async (dir) => {
 		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
 	};
 };
-/** Whether git in `dir` succeeds with `args`; its output is dropped */
-const succeeds = async (dir, ...args) => {
-	try {
-		await capture("git", args, dir);
-		return true;
-	} catch {
-		return false;
-	}
-};
 /** The lines of git's output, empty ones dropped */
 const lines = async (dir, ...args) => (await capture("git", args, dir)).split("\n").filter((line) => line !== "");
 /**
@@ -89,8 +80,23 @@ const mergeBase = async (dir, ref) => {
 		return "";
 	}
 };
-/** Whether `revision` names a commit in the clone */
-const hasCommit = async (dir, revision) => succeeds(dir, "cat-file", "-e", `${revision}^{commit}`);
+/**
+* The SHA of the commit `revision` names in the clone, or empty when there is
+* none. `revision` is never read as an option, even when it starts with `-`.
+*/
+const commitOf = async (dir, revision) => {
+	try {
+		return (await capture("git", [
+			"rev-parse",
+			"--verify",
+			"--quiet",
+			"--end-of-options",
+			`${revision}^{commit}`
+		], dir)).trim();
+	} catch {
+		return "";
+	}
+};
 /** The files that differ between `base` and HEAD, sorted */
 const filesChangedSince = async (dir, base) => lines(dir, "-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD");
 /** Every file in HEAD, sorted */
@@ -102,7 +108,6 @@ const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shall
 * What a run compares: the base revision the event's changes are measured
 * from, or a full run, and the files the event itself changed
 */
-const pullRequestEvents = /* @__PURE__ */ new Set(["pull_request", "pull_request_target"]);
 /** The triggering event's name and payload, as the runner provides them */
 const readEvent = async () => {
 	const name = process.env.GITHUB_EVENT_NAME ?? "";
@@ -113,38 +118,67 @@ const readEvent = async () => {
 	};
 };
 /** A full run, whose event's changes are those since `before`, if known */
-const fullRun = async (dir, reason, before = "") => ({
-	base: "",
-	changedFiles: before !== "" && await hasCommit(dir, before) ? await filesChangedSince(dir, before) : await allFiles(dir),
-	reason
-});
+const fullRun = async (dir, reason, before = "") => {
+	const since = before === "" ? "" : await commitOf(dir, before);
+	return {
+		base: "",
+		changedFiles: since === "" ? await allFiles(dir) : await filesChangedSince(dir, since),
+		reason
+	};
+};
 /** A run that compares HEAD with `base` */
 const comparedRun = async (dir, base, reason) => ({
 	base,
 	changedFiles: await filesChangedSince(dir, base),
 	reason
 });
-/** A run that compares HEAD with the commit the base input names */
-const baseInputRun = async (dir, revision) => {
-	if (!await hasCommit(dir, revision)) throw new Error(`The base input, ${revision}, names no commit in the checkout`);
-	const base = (await capture("git", ["rev-parse", `${revision}^{commit}`], dir)).trim();
-	return comparedRun(dir, base, `the base input is ${revision}`);
+/** The run a pull request calls for: from its merge base with its base branch */
+const pullRequestRun = async (dir, payload) => {
+	const branch = payload.pull_request?.base?.ref ?? process.env.GITHUB_BASE_REF ?? "";
+	if (branch === "") return fullRun(dir, "the pull request names no base branch");
+	const target = `origin/${branch}`;
+	const base = await mergeBase(dir, target);
+	return base === "" ? fullRun(dir, `the pull request has no merge base with ${target}`) : comparedRun(dir, base, `the merge base with ${target}`);
 };
-/** The run the triggering event calls for */
+/**
+* The run the triggering event calls for. `pull_request_target` runs check
+* out the base branch, not the pull request, so they are full runs.
+*/
 const eventRun = async (dir) => {
 	const { name, payload } = await readEvent();
-	if (pullRequestEvents.has(name)) {
-		const target = `origin/${payload.pull_request?.base?.ref ?? ""}`;
-		const base = await mergeBase(dir, target);
-		return base === "" ? fullRun(dir, `the pull request has no merge base with ${target}`) : comparedRun(dir, base, `the merge base with ${target}`);
-	}
+	if (name === "pull_request") return pullRequestRun(dir, payload);
 	if (name === "push") return fullRun(dir, "a push is a full run", payload.before);
-	return fullRun(dir, `a ${name || "run with no"} event is a full run`);
+	return fullRun(dir, name === "" ? "a run with no event is a full run" : `a ${name} event is a full run`);
 };
-/** Works out what the run at `dir` compares, from its inputs and its event */
+/** The commit the base input names; fails when the checkout has none */
+const baseInputCommit = async (dir, revision) => {
+	const base = await commitOf(dir, revision);
+	if (base === "") throw new Error(`The base input, ${revision}, names no commit in the checkout`);
+	return base;
+};
+/**
+* Works out what the run at `dir` compares, from its inputs and its event.
+* The inputs change only the revision the plan compares with: the changed
+* files are always the event's own.
+*/
 const chooseRange = async (dir, inputs) => {
-	if (inputs.full) return fullRun(dir, "the full input is true");
-	if (inputs.base !== "") return baseInputRun(dir, inputs.base);
+	if (inputs.full) {
+		const { changedFiles } = await eventRun(dir);
+		return {
+			base: "",
+			changedFiles,
+			reason: "the full input is true"
+		};
+	}
+	if (inputs.base !== "") {
+		const base = await baseInputCommit(dir, inputs.base);
+		const { changedFiles } = await eventRun(dir);
+		return {
+			base,
+			changedFiles,
+			reason: `the base input is ${inputs.base}`
+		};
+	}
 	return eventRun(dir);
 };
 // node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/utils.js

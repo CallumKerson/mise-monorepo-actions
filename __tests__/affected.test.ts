@@ -227,7 +227,8 @@ describe('affected', () => {
         'apps/cli/mise.toml': tasks('test'),
         'apps/web/mise.toml': tasks('test')
       })
-      await pullRequest(repo)
+      const start = await pullRequest(repo)
+      await repo.git('update-ref', 'refs/remotes/origin/main', start)
       await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
       await setUpAction('affected', { full: 'true' })
 
@@ -240,13 +241,79 @@ describe('affected', () => {
         ]
       })
       expect(action().outputs.base).toBe('')
-      expect(changedFiles()).toStrictEqual([
-        'apps/cli/mise.toml',
-        'apps/web/index.ts',
-        'apps/web/mise.toml',
-        'mise.toml'
-      ])
+      expect(changedFiles()).toStrictEqual(['apps/web/index.ts'])
     })
+
+    it('compares with origin/GITHUB_BASE_REF when the payload has no base', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      const start = await pullRequest(repo)
+      await repo.git('update-ref', 'refs/remotes/origin/main', start)
+      await repo.event('pull_request', {})
+      vi.stubEnv('GITHUB_BASE_REF', 'main')
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [{ project: 'apps/web', tasks: '//apps/web:test' }]
+      })
+      expect(action().outputs.base).toBe(start)
+    })
+
+    it('is a full run when it names no base branch', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await pullRequest(repo)
+      await repo.event('pull_request', {})
+      await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.base).toBe('')
+      expect(logged('info')).toContain(
+        'Full run: every project counts as changed, as the pull request names no base branch'
+      )
+    })
+  })
+
+  it('is a full run on a pull_request_target event', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({
+      'apps/cli/mise.toml': tasks('test'),
+      'apps/web/mise.toml': tasks('test')
+    })
+    await pullRequest(repo)
+    await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+    await repo.event('pull_request_target', {
+      pull_request: { base: { ref: 'main' } }
+    })
+    await setUpAction('affected')
+
+    await run()
+
+    expect(matrix()).toStrictEqual({
+      include: [
+        { project: 'apps/cli', tasks: '//apps/cli:test' },
+        { project: 'apps/web', tasks: '//apps/web:test' }
+      ]
+    })
+    expect(action().outputs.base).toBe('')
+    expect(logged('info')).toContain(
+      'Full run: every project counts as changed, as a pull_request_target event is a full run'
+    )
   })
 
   describe('with a base input', () => {
@@ -259,8 +326,9 @@ describe('affected', () => {
       })
       const start = await repo.git('rev-parse', 'HEAD')
       await repo.git('tag', 'checked')
-      await repo.commit({ 'apps/cli/index.ts': 'export {}\n' })
-      await repo.event('push', { before: start })
+      const before = await repo.commit({ 'apps/cli/index.ts': 'export {}\n' })
+      await repo.commit({ 'apps/cli/other.ts': 'export {}\n' })
+      await repo.event('push', { before })
       await setUpAction('affected', { base: 'checked' })
 
       await run()
@@ -270,7 +338,43 @@ describe('affected', () => {
         include: [{ project: 'apps/cli', tasks: '//apps/cli:test' }]
       })
       expect(action().outputs.base).toBe(start)
-      expect(changedFiles()).toStrictEqual(['apps/cli/index.ts'])
+      // The event's changes, not the base input's
+      expect(changedFiles()).toStrictEqual(['apps/cli/other.ts'])
+    })
+
+    it('gives way to the full input', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await repo.git('tag', 'checked')
+      await repo.commit({ 'apps/cli/index.ts': 'export {}\n' })
+      await setUpAction('affected', { base: 'checked', full: 'true' })
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [
+          { project: 'apps/cli', tasks: '//apps/cli:test' },
+          { project: 'apps/web', tasks: '//apps/web:test' }
+        ]
+      })
+      expect(action().outputs.base).toBe('')
+    })
+
+    it('is not read as an option when it starts with a dash', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await setUpAction('affected', { base: '--all' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'The base input, --all, names no commit in the checkout'
+      )
     })
 
     it('fails when the revision is not in the checkout', async () => {
@@ -318,6 +422,21 @@ describe('affected', () => {
 
       const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
       await repo.event('push', { before: '0'.repeat(40) })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(changedFiles()).toStrictEqual(['apps/web/mise.toml', 'mise.toml'])
+    })
+
+    it('changes every file when before is a commit the clone lacks', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await repo.event('push', {
+        before: '3f786850e387550fdab836ed7e6dc881de23001b'
+      })
       await setUpAction('affected')
 
       await run()

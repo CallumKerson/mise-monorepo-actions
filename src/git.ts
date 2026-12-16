@@ -30,16 +30,6 @@ const fullRunRevisions = async (
   }
 }
 
-/** Whether git in `dir` succeeds with `args`; its output is dropped */
-const succeeds = async (dir: string, ...args: string[]): Promise<boolean> => {
-  try {
-    await capture('git', args, dir)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** The lines of git's output, empty ones dropped */
 const lines = async (dir: string, ...args: string[]): Promise<string[]> =>
   (await capture('git', args, dir)).split('\n').filter((line) => line !== '')
@@ -56,9 +46,29 @@ const mergeBase = async (dir: string, ref: string): Promise<string> => {
   }
 }
 
-/** Whether `revision` names a commit in the clone */
-const hasCommit = async (dir: string, revision: string): Promise<boolean> =>
-  succeeds(dir, 'cat-file', '-e', `${revision}^{commit}`)
+/**
+ * The SHA of the commit `revision` names in the clone, or empty when there is
+ * none. `revision` is never read as an option, even when it starts with `-`.
+ */
+const commitOf = async (dir: string, revision: string): Promise<string> => {
+  try {
+    return (
+      await capture(
+        'git',
+        [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          '--end-of-options',
+          `${revision}^{commit}`
+        ],
+        dir
+      )
+    ).trim()
+  } catch {
+    return ''
+  }
+}
 
 /** The files that differ between `base` and HEAD, sorted */
 const filesChangedSince = async (
@@ -87,9 +97,9 @@ const isShallow = async (dir: string): Promise<boolean> =>
 
 export {
   allFiles,
+  commitOf,
   filesChangedSince,
   fullRunRevisions,
-  hasCommit,
   isShallow,
   mergeBase
 }
