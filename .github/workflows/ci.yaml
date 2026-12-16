@@ -2,8 +2,8 @@
 #
 # - plan: which projects the change affects, from the merge base (./affected).
 # - lint: hk's checks on the files changed since the merge base.
-# - root: type checks and tests the root's committed entry points.
-# - test: one job per affected project, running its `verify` task.
+# - test: one job per affected project, running its `verify` task, which type
+#   checks the project, then tests it.
 # - minimum-mise: the same jobs on the oldest mise the actions support.
 # - ci: the single required check, failing closed.
 name: CI
@@ -66,20 +66,6 @@ jobs:
           BASE: ${{ needs.plan.outputs.base }}
         run: mise run lint ${BASE:+--base "$BASE"}
 
-  root:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
-        with:
-          install_args: node pnpm
-      # Runs on every change: the entry points run dist/, which every package
-      # builds into
-      - run: mise run test:root
-
   test:
     needs: plan
     if: needs.plan.outputs.any == 'true'
@@ -126,7 +112,7 @@ jobs:
   ci:
     # Always runs, so a run with no test jobs still has a result
     if: always()
-    needs: [plan, lint, root, test, minimum-mise]
+    needs: [plan, lint, test, minimum-mise]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -135,10 +121,9 @@ jobs:
         env:
           GOT: >-
             plan ${{ needs.plan.result }}, lint ${{ needs.lint.result }},
-            root ${{ needs.root.result }}, test ${{ needs.test.result }},
-            minimum-mise ${{ needs.minimum-mise.result }}
+            test ${{ needs.test.result }}, minimum-mise ${{ needs.minimum-mise.result }}
           WANT: >-
-            plan success, lint success, root success,
+            plan success, lint success,
             test ${{ needs.plan.outputs.any == 'true' && 'success' || 'skipped' }},
             minimum-mise ${{ needs.plan.outputs.any == 'true' && 'success' || 'skipped' }}
         run: test "$GOT" = "$WANT"

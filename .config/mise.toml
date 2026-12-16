@@ -85,15 +85,17 @@ run = "pnpm exec vitest run --config .config/vitest.config.ts"
 description = "Bundles every action into dist/"
 run = "pnpm exec tsdown"
 
-[tasks."test:root"]
-depends = ["typecheck"]
-run = "pnpm exec vitest run --config .config/vitest.config.ts --project root"
-
 [tasks."test:affected"]
-depends = ["test:root"]
 run = 'mise -E ci run --affected --affected-base "${TEST_BASE:-origin/main}" verify'
 
+# Each package type checks its own folder and everything it imports. The root
+# files (fixtures, vitest and tsdown configs) have no job of their own, so
+# shared/tsconfig.json includes them: CI selects shared whenever they change.
+[task_templates.package-typecheck]
+run = "pnpm exec tsc --noEmit -p ."
+
 [task_templates.package-tests]
+depends = ["typecheck"]
 run = 'cd .. && pnpm exec vitest run --config .config/vitest.config.ts --project "$SUITE"'
 
 # These local templates avoid requiring a release tag for the first release.

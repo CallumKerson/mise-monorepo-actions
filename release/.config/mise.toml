@@ -1,6 +1,7 @@
 # The release package: the release actions and their source
 
 [tasks]
+typecheck = { extends = "package-typecheck" }
 verify = { extends = "package-tests", env = { SUITE = "release" }, tools = { git-cliff = "2.14.2" } }
 next-version = { extends = "self-next-version" }
 prepare-release = { extends = "self-prepare-release" }

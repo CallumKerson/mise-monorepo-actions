@@ -33,12 +33,17 @@ toolchain changes select the library and both packages. Keep that edge out of
 the release environment because a release path of `.` matches the whole
 repository.
 
-Each project has a `verify` task. The shared library owns the mise version
-tests in `shared/__tests__/`. Root `__tests__/` holds the committed entry
-point and CI selection tests. Tests drive each action's `run()`, asserting only
-on its outputs, job summary, logs, the files it changed and the fake GitHub
-repository's state. Tests for `affected` can run each job in the returned
-matrix with real mise to check which gate tasks run and how often.
+Each project has a `verify` task, which runs its own `typecheck` (its
+`tsconfig.json` extends the root one) and then its tests.
+`shared/tsconfig.json` also includes the root files, the fixtures and the
+vitest and tsdown configs, as no other job covers them. The shared library
+owns the mise version tests in `shared/__tests__/`. Each package has an
+entry point test that runs its committed `dist/` entries the way GitHub
+does, through `__fixtures__/entry.ts`. Tests drive each action's `run()`,
+asserting only on its outputs, job summary, logs, the files it changed and
+the fake GitHub repository's state. Tests for `affected` can run each job in
+the returned matrix with real mise to check which gate tasks run and how
+often.
 `__fixtures__/monorepo.ts` builds a fixture monorepo
 with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
 fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local

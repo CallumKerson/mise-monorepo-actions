@@ -13,8 +13,8 @@ its tests. Run `mise run build` after changing the action code.
 
 Run `mise run test:affected` to compare with `origin/main`, or `mise run test`
 for the full suite. Run one project with `mise run //affected:verify`,
-`mise run //release:verify` or `mise run //shared:verify`. Use
-`mise run test:root` for type checking and cross-package tests.
+`mise run //release:verify` or `mise run //shared:verify`. Each `verify` type
+checks its project, everything it imports included, then runs its tests.
 
 CI uses `./affected` to plan one job per affected project on pull requests
 and all three jobs on main, so its workflow doubles as an example. A package
@@ -23,8 +23,7 @@ toolchain select the library and both consumers. Each project runs its
 `verify` task twice: once with the latest mise and once with the oldest the
 actions support. The lint job runs `mise run lint`, hk's checks on the files
 changed since the merge base, and its dist step always checks that `dist/` is
-a fresh build. The root job type checks and tests the committed entry points
-on every change. Use `ci` as the required check. It accepts skipped test jobs
+a fresh build. Use `ci` as the required check. It accepts skipped test jobs
 only when the planner selected no projects.
 
 The release workflow releases `affected` and `release` with the repository's

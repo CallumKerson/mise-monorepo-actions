@@ -7,7 +7,6 @@ export default defineConfig({
     // Puts back each mock's own implementation after every test
     mockReset: true,
     projects: [
-      { test: { include: ['__tests__/**/*.test.ts'], name: 'root' } },
       { test: { include: ['shared/__tests__/**/*.test.ts'], name: 'shared' } },
       {
         test: { include: ['affected/__tests__/**/*.test.ts'], name: 'affected' }
