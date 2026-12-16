@@ -359,3 +359,23 @@ It is the shortest, and all in one file. But `needs` sees a matrix job's
 result as a whole, so one package's failed build holds back every package's
 release until a rerun passes. Pick it when your packages release together
 anyway.
+
+## Retiring a stale release pull request
+
+Reverting the last releasable change can leave an open release pull request
+whose version is no longer needed. When a package's `next-version` task prints
+nothing, `release/plan` omits the package and returns `[]` if no other packages
+are due. Calling `release/prepare` for that package directly returns
+`operation: unchanged` with an empty version, pull request number and URL.
+The previous pull request stays open.
+
+On GitHub, find the open pull request from `release/<name>` into the default
+branch. Check its diff against that branch, confirm the releasable change was
+reverted, and confirm the package's version task produces no version from the
+current default branch. Close the obsolete pull request manually.
+
+A pending release already has a merged pull request and is waiting for
+`release/draft` to create a release. It can also cause plan to omit a package
+and prepare to return `unchanged`. A draft release already exists on GitHub
+and is waiting to be published. Check the pull request and release status
+before treating either situation as an obsolete proposal.
