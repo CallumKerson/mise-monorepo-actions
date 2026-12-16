@@ -38,12 +38,16 @@ inputs:
 outputs:
   matrix:
     description: >-
-      The job matrix, as JSON: `{"include": [{project, project-key,
-      ecosystems, tasks}]}`, one entry per affected folder, project or not,
-      whose gate task no other selected task runs. `tasks` is the folder's gate
-      task and the extra tasks it defines, joined with `:::` for one `mise run`;
+      The JSON job matrix `{"include": [{project, project-key, ecosystems,
+      tasks}]}` includes only affected folders with a selected gate task,
+      whether or not they are projects. A folder can lose its job when
+      another job runs its gate. Each entry's `tasks` joins the gate and
+      selected extras with `:::` for one `mise run`, omitting tasks another
+      job already runs. This can leave just the extras in an entry.
+      If several jobs depend on the same task, directly or indirectly,
+      mise still runs that task once in each of those jobs.
       `project-key` is the project's folder with `/` as `:`, safe as one cache
-      key segment; `ecosystems` names the ecosystems of the projects its tasks
+      key segment. `ecosystems` names the ecosystems of the projects its tasks
       run in, such as `cargo-node`
   any:
     description: Whether the matrix has any entries, `true` or `false`
