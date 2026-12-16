@@ -25,3 +25,7 @@ ol-multi = 1
 # Code block style
 [MD046]
 style = "fenced"
+
+# Each changelog entry is one commit's subject, which can't be wrapped
+[per-file-ignores]
+"**/CHANGELOG.md" = ["MD013"]

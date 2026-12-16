@@ -68,6 +68,35 @@ describe('default release tasks', () => {
     ).resolves.toContain(notes)
   })
 
+  it('writes notes with tight lists and one blank line between blocks', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({ 'web/mise.toml': config })
+    await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
+    await repo.commit({ 'web/b.txt': 'b' }, 'fix: repair a link')
+    await repo.commit({ 'web/c.txt': 'c' }, 'feat: add a form')
+
+    const notes = await runTask(repo, 'web')('prepare-release', {
+      RELEASE_TAG: 'web-v0.1.0',
+      RELEASE_VERSION: '0.1.0'
+    })
+
+    expect(notes).toBe(
+      [
+        '## web-v0.1.0',
+        '',
+        '### Features',
+        '',
+        '- add a page',
+        '- add a form',
+        '',
+        '### Fixes',
+        '',
+        '- repair a link'
+      ].join('\n')
+    )
+  })
+
   it('skips non-release commits and limits library changes to dependants', async () => {
     expect.hasAssertions()
 
