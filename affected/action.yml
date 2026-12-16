@@ -9,8 +9,16 @@ inputs:
       project's whole CI check
     required: false
     default: test
+  base:
+    description: >-
+      A revision to compare with in place of the one the event gives, such as
+      a tag or a commit SHA. Empty by default
+    required: false
+    default: ''
   full:
-    description: Whether to plan a full run, as if every file had changed
+    description: >-
+      Whether to plan a full run, as if every file had changed. Pushes,
+      schedules and manual runs are always full runs
     required: false
     default: 'false'
 
@@ -22,6 +30,16 @@ outputs:
       pass to one `mise run`
   any:
     description: Whether the matrix has any entries, `true` or `false`
+  base:
+    description: >-
+      The revision the plan compared with: on a pull request, the merge base
+      with `origin/<base_ref>`, or the commit the base input names. Empty on a
+      full run
+  changed-files:
+    description: >-
+      The event's changes, as a JSON array of paths: a pull request's diff from
+      its merge base, a push's diff from `before` when that commit is in the
+      clone, otherwise every file
 
 runs:
   using: node24

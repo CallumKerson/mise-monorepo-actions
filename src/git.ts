@@ -30,4 +30,76 @@ const fullRunRevisions = async (
   }
 }
 
-export { fullRunRevisions }
+/** The lines of git's output, empty ones dropped */
+const lines = async (dir: string, ...args: string[]): Promise<string[]> =>
+  (await capture('git', args, dir)).split('\n').filter((line) => line !== '')
+
+/**
+ * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
+ * share no history
+ */
+const mergeBase = async (dir: string, ref: string): Promise<string> => {
+  try {
+    return (await capture('git', ['merge-base', ref, 'HEAD'], dir)).trim()
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * The SHA of the commit `revision` names in the clone, or empty when there is
+ * none. `revision` is never read as an option, even when it starts with `-`.
+ */
+const commitOf = async (dir: string, revision: string): Promise<string> => {
+  try {
+    return (
+      await capture(
+        'git',
+        [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          '--end-of-options',
+          `${revision}^{commit}`
+        ],
+        dir
+      )
+    ).trim()
+  } catch {
+    return ''
+  }
+}
+
+/** The files that differ between `base` and HEAD, sorted */
+const filesChangedSince = async (
+  dir: string,
+  base: string
+): Promise<string[]> =>
+  lines(dir, '-c', 'core.quotePath=false', 'diff', '--name-only', base, 'HEAD')
+
+/** Every file in HEAD, sorted */
+const allFiles = async (dir: string): Promise<string[]> =>
+  lines(
+    dir,
+    '-c',
+    'core.quotePath=false',
+    'ls-tree',
+    '-r',
+    '--name-only',
+    'HEAD'
+  )
+
+/** Whether the clone in `dir` is shallow */
+const isShallow = async (dir: string): Promise<boolean> =>
+  (
+    await capture('git', ['rev-parse', '--is-shallow-repository'], dir)
+  ).trim() === 'true'
+
+export {
+  allFiles,
+  commitOf,
+  filesChangedSince,
+  fullRunRevisions,
+  isShallow,
+  mergeBase
+}

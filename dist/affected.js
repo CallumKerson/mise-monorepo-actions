@@ -1,4 +1,7 @@
 import { createRequire } from "node:module";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { readFile } from "node:fs/promises";
 import * as os from "os";
 import os$1, { EOL } from "os";
 import * as crypto from "crypto";
@@ -6,12 +9,178 @@ import * as fs from "fs";
 import { constants, promises } from "fs";
 import "path";
 import * as events from "events";
-import "timers";
 import "child_process";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import "timers";
 var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
+// src/exec.ts
+const execFileAsync = promisify(execFile);
+/** The JSON from mise for a large monorepo can outgrow the default 1 MiB */
+const maxBuffer = Number.POSITIVE_INFINITY;
+/**
+* Runs `command` in `cwd` and returns its stdout. On failure, throws an error
+* that holds the command line and its stderr.
+*/
+const capture = async (command, args, cwd) => {
+	try {
+		const { stdout } = await execFileAsync(command, args, {
+			cwd,
+			maxBuffer
+		});
+		return stdout;
+	} catch (error) {
+		const stderr = error.stderr?.trim() ?? "";
+		const detail = stderr === "" ? String(error) : stderr;
+		throw new Error(`${[command, ...args].join(" ")} failed:\n${detail}`, { cause: error });
+	}
+};
+// src/git.ts
+/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/** Git config for commit-tree, which needs an identity a runner doesn't have */
+const identity = [
+	"-c",
+	"user.name=mise-monorepo-actions",
+	"-c",
+	"user.email=mise-monorepo-actions@invalid",
+	"-c",
+	"commit.gpgSign=false"
+];
+/**
+* A base and head between which every file in `HEAD`'s tree was added: two
+* unreferenced commits, one with an empty tree and one with `HEAD`'s tree, as
+* mise's `--affected` has no "everything" mode
+*/
+const fullRunRevisions = async (dir) => {
+	const commitTree = async (...args) => (await capture("git", [
+		...identity,
+		"commit-tree",
+		...args
+	], dir)).trim();
+	const base = await commitTree(emptyTree, "-m", "Nothing");
+	return {
+		base,
+		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
+	};
+};
+/** The lines of git's output, empty ones dropped */
+const lines = async (dir, ...args) => (await capture("git", args, dir)).split("\n").filter((line) => line !== "");
+/**
+* The merge base of `ref` and HEAD, or empty when `ref` is missing or they
+* share no history
+*/
+const mergeBase = async (dir, ref) => {
+	try {
+		return (await capture("git", [
+			"merge-base",
+			ref,
+			"HEAD"
+		], dir)).trim();
+	} catch {
+		return "";
+	}
+};
+/**
+* The SHA of the commit `revision` names in the clone, or empty when there is
+* none. `revision` is never read as an option, even when it starts with `-`.
+*/
+const commitOf = async (dir, revision) => {
+	try {
+		return (await capture("git", [
+			"rev-parse",
+			"--verify",
+			"--quiet",
+			"--end-of-options",
+			`${revision}^{commit}`
+		], dir)).trim();
+	} catch {
+		return "";
+	}
+};
+/** The files that differ between `base` and HEAD, sorted */
+const filesChangedSince = async (dir, base) => lines(dir, "-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD");
+/** Every file in HEAD, sorted */
+const allFiles = async (dir) => lines(dir, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", "HEAD");
+/** Whether the clone in `dir` is shallow */
+const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], dir)).trim() === "true";
+// affected/range.ts
+/**
+* What a run compares: the base revision the event's changes are measured
+* from, or a full run, and the files the event itself changed
+*/
+/** The triggering event's name and payload, as the runner provides them */
+const readEvent = async () => {
+	const name = process.env.GITHUB_EVENT_NAME ?? "";
+	const file = process.env.GITHUB_EVENT_PATH ?? "";
+	return {
+		name,
+		payload: file === "" ? {} : JSON.parse(await readFile(file, "utf8"))
+	};
+};
+/** A full run, whose event's changes are those since `before`, if known */
+const fullRun = async (dir, reason, before = "") => {
+	const since = before === "" ? "" : await commitOf(dir, before);
+	return {
+		base: "",
+		changedFiles: since === "" ? await allFiles(dir) : await filesChangedSince(dir, since),
+		reason
+	};
+};
+/** A run that compares HEAD with `base` */
+const comparedRun = async (dir, base, reason) => ({
+	base,
+	changedFiles: await filesChangedSince(dir, base),
+	reason
+});
+/** The run a pull request calls for: from its merge base with its base branch */
+const pullRequestRun = async (dir, payload) => {
+	const branch = payload.pull_request?.base?.ref ?? process.env.GITHUB_BASE_REF ?? "";
+	if (branch === "") return fullRun(dir, "the pull request names no base branch");
+	const target = `origin/${branch}`;
+	const base = await mergeBase(dir, target);
+	return base === "" ? fullRun(dir, `the pull request has no merge base with ${target}`) : comparedRun(dir, base, `the merge base with ${target}`);
+};
+/**
+* The run the triggering event calls for. `pull_request_target` runs check
+* out the base branch, not the pull request, so they are full runs.
+*/
+const eventRun = async (dir) => {
+	const { name, payload } = await readEvent();
+	if (name === "pull_request") return pullRequestRun(dir, payload);
+	if (name === "push") return fullRun(dir, "a push is a full run", payload.before);
+	return fullRun(dir, name === "" ? "a run with no event is a full run" : `a ${name} event is a full run`);
+};
+/** The commit the base input names; fails when the checkout has none */
+const baseInputCommit = async (dir, revision) => {
+	const base = await commitOf(dir, revision);
+	if (base === "") throw new Error(`The base input, ${revision}, names no commit in the checkout`);
+	return base;
+};
+/**
+* Works out what the run at `dir` compares, from its inputs and its event.
+* The inputs change only the revision the plan compares with: the changed
+* files are always the event's own.
+*/
+const chooseRange = async (dir, inputs) => {
+	if (inputs.full) {
+		const { changedFiles } = await eventRun(dir);
+		return {
+			base: "",
+			changedFiles,
+			reason: "the full input is true"
+		};
+	}
+	if (inputs.base !== "") {
+		const base = await baseInputCommit(dir, inputs.base);
+		const { changedFiles } = await eventRun(dir);
+		return {
+			base,
+			changedFiles,
+			reason: `the base input is ${inputs.base}`
+		};
+	}
+	return eventRun(dir);
+};
 // node_modules/.pnpm/@actions+core@3.0.1/node_modules/@actions/core/lib/utils.js
 /**
 * Sanitizes an input into a string so it can be passed into issueCommand safely
@@ -16491,6 +16660,32 @@ function getInput(name, options) {
 	return val.trim();
 }
 /**
+* Gets the input value of the boolean type in the YAML 1.2 "core schema" specification.
+* Support boolean input list: `true | True | TRUE | false | False | FALSE` .
+* The return value is also in boolean type.
+* ref: https://yaml.org/spec/1.2/spec.html#id2804923
+*
+* @param     name     name of the input to get
+* @param     options  optional. See InputOptions.
+* @returns   boolean
+*/
+function getBooleanInput(name, options) {
+	const trueValue = [
+		"true",
+		"True",
+		"TRUE"
+	];
+	const falseValue = [
+		"false",
+		"False",
+		"FALSE"
+	];
+	const val = getInput(name, options);
+	if (trueValue.includes(val)) return true;
+	if (falseValue.includes(val)) return false;
+	throw new TypeError(`Input does not meet YAML 1.2 "Core Schema" specification: ${name}\nSupport boolean input list: \`true | True | TRUE | false | False | FALSE\``);
+}
+/**
 * Sets the value of an output.
 *
 * @param     name     name of the output to set
@@ -16525,26 +16720,22 @@ function error(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-// src/exec.ts
-const execFileAsync = promisify(execFile);
-/** The JSON from mise for a large monorepo can outgrow the default 1 MiB */
-const maxBuffer = Number.POSITIVE_INFINITY;
+// affected/preconditions.ts
 /**
-* Runs `command` in `cwd` and returns its stdout. On failure, throws an error
-* that holds the command line and its stderr.
+* What the action needs from the workflow before it can plan: mise on PATH and
+* a checkout with full history
 */
-const capture = async (command, args, cwd) => {
+/** Whether the error is from running a command that isn't on PATH */
+const isMissingCommand = (error) => error instanceof Error && error.cause?.code === "ENOENT";
+/** Fails with a message naming the fix when the workflow lacks either */
+const checkPreconditions = async (dir) => {
 	try {
-		const { stdout } = await execFileAsync(command, args, {
-			cwd,
-			maxBuffer
-		});
-		return stdout;
+		await capture("mise", ["--version"], dir);
 	} catch (error) {
-		const stderr = error.stderr?.trim() ?? "";
-		const detail = stderr === "" ? String(error) : stderr;
-		throw new Error(`${[command, ...args].join(" ")} failed:\n${detail}`, { cause: error });
+		if (isMissingCommand(error)) throw new Error("mise is not on PATH: install it in an earlier step, such as with jdx/mise-action", { cause: error });
+		throw error;
 	}
+	if (await isShallow(dir)) throw new Error("The checkout is shallow: set fetch-depth: 0 on actions/checkout");
 };
 // src/workspace.ts
 /**
@@ -16589,50 +16780,28 @@ const readWorkspace = async (dir) => {
 		}))
 	};
 };
-// src/git.ts
-/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-/** Git config for commit-tree, which needs an identity a runner doesn't have */
-const identity = [
-	"-c",
-	"user.name=mise-monorepo-actions",
-	"-c",
-	"user.email=mise-monorepo-actions@invalid",
-	"-c",
-	"commit.gpgSign=false"
-];
-/**
-* A base and head between which every file in `HEAD`'s tree was added: two
-* unreferenced commits, one with an empty tree and one with `HEAD`'s tree, as
-* mise's `--affected` has no "everything" mode
-*/
-const fullRunRevisions = async (dir) => {
-	const commitTree = async (...args) => (await capture("git", [
-		...identity,
-		"commit-tree",
-		...args
-	], dir)).trim();
-	const base = await commitTree(emptyTree, "-m", "Nothing");
-	return {
-		base,
-		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
-	};
-};
 // affected/planner.ts
 /**
 * The affected planner: which projects a change affects, as a job matrix
 */
-/** Plans a full run of `gateTask` over every project that defines it */
-const planFullRun = async (workspace, gateTask) => {
+/**
+* Plans a run of `gateTask` over every project that defines it and that the
+* changes since `base` affect, or every one on a full run, when `base` is
+* empty
+*/
+const planRun = async (workspace, gateTask, base) => {
 	if (!workspace.projects.some((project) => project.tasks.includes(gateTask))) return { matrix: { include: [] } };
-	const { base, head } = await fullRunRevisions(workspace.dir);
+	const revisions = base === "" ? await fullRunRevisions(workspace.dir) : {
+		base,
+		head: "HEAD"
+	};
 	return { matrix: { include: JSON.parse(await capture("mise", [
 		"run",
 		"--affected",
 		"--affected-base",
-		base,
+		revisions.base,
 		"--affected-head",
-		head,
+		revisions.head,
 		"--affected-json",
 		gateTask
 	], workspace.dir)).tasks.flatMap((task) => splitTaskName(task.name).map(({ folder }) => ({
@@ -16652,14 +16821,29 @@ const readTaskNames = () => {
 	const names = getInput("tasks").trim().split(/\s+/u).filter(Boolean);
 	return names.length > 0 ? [...new Set(names)] : ["test"];
 };
+/** Logs what the run compares, and why */
+const describeRange = (range) => {
+	info(range.base === "" ? `Full run: every project counts as changed, as ${range.reason}` : `Comparing with ${range.base}, ${range.reason}`);
+};
+/** Plans the run for the monorepo at `dir` and sets the outputs */
+const planAndOutput = async (dir) => {
+	const [gateTask = "test"] = readTaskNames();
+	await checkPreconditions(dir);
+	const range = await chooseRange(dir, {
+		base: getInput("base"),
+		full: getBooleanInput("full")
+	});
+	describeRange(range);
+	const workspace = await readWorkspace(dir);
+	const { matrix } = await planRun(workspace, gateTask, range.base);
+	setOutput("matrix", matrix);
+	setOutput("any", matrix.include.length > 0);
+	setOutput("base", range.base);
+	setOutput("changed-files", range.changedFiles);
+};
 const run = async () => {
 	try {
-		const [gateTask = "test"] = readTaskNames();
-		const workspace = await readWorkspace(process.env.GITHUB_WORKSPACE ?? process.cwd());
-		info("Full run: every project counts as changed");
-		const plan = await planFullRun(workspace, gateTask);
-		setOutput("matrix", plan.matrix);
-		setOutput("any", plan.matrix.include.length > 0);
+		await planAndOutput(process.env.GITHUB_WORKSPACE ?? process.cwd());
 	} catch (error) {
 		setFailed(error instanceof Error ? error : String(error));
 	}

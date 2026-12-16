@@ -20,15 +20,21 @@ interface AffectedJson {
   tasks: { name: string }[]
 }
 
-/** Plans a full run of `gateTask` over every project that defines it */
-const planFullRun = async (
+/**
+ * Plans a run of `gateTask` over every project that defines it and that the
+ * changes since `base` affect, or every one on a full run, when `base` is
+ * empty
+ */
+const planRun = async (
   workspace: Workspace,
-  gateTask: string
+  gateTask: string,
+  base: string
 ): Promise<Plan> => {
   if (!workspace.projects.some((project) => project.tasks.includes(gateTask))) {
     return { matrix: { include: [] } }
   }
-  const { base, head } = await fullRunRevisions(workspace.dir)
+  const revisions =
+    base === '' ? await fullRunRevisions(workspace.dir) : { base, head: 'HEAD' }
   const affected = JSON.parse(
     await capture(
       'mise',
@@ -36,9 +42,9 @@ const planFullRun = async (
         'run',
         '--affected',
         '--affected-base',
-        base,
+        revisions.base,
         '--affected-head',
-        head,
+        revisions.head,
         '--affected-json',
         gateTask
       ],
@@ -56,5 +62,5 @@ const planFullRun = async (
   return { matrix: { include } }
 }
 
-export { planFullRun }
+export { planRun }
 export type { MatrixEntry, Plan }
