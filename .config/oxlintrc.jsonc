@@ -10,7 +10,7 @@
     "es2024": true,
     "node": true
   },
-  "ignorePatterns": ["dist/**"],
+  "ignorePatterns": ["*/dist/**"],
   "options": {
     "typeAware": true
   },

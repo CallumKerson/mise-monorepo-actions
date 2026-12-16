@@ -7,9 +7,10 @@ The first releases are pending. The example SHA pins below are placeholders.
 
 ## Working on this repository
 
-The two packages share `shared/`, the root Node toolchain and one committed
-`dist/`. Keep changes specific to one package in its own directory, including
-its tests. Run `mise run build` after changing the action code.
+The two packages share `shared/` and the root Node toolchain, and each commits
+its own bundle in its `dist/`. Keep changes specific to one package in its
+own directory, including its tests. Run `mise run build` after changing the
+action code.
 
 Run `mise run test:affected` to compare with `origin/main`, or `mise run test`
 for the full suite. Run one project with `mise run //affected:verify`,
@@ -22,8 +23,8 @@ change selects just that package. Changes to the shared library, fixtures or
 toolchain select the library and both consumers. Each project runs its
 `verify` task twice: once with the latest mise and once with the oldest the
 actions support. The lint job runs `mise run lint`, hk's checks on the files
-changed since the merge base, and its dist step always checks that `dist/` is
-a fresh build. Use `ci` as the required check. It accepts skipped test jobs
+changed since the merge base, and its dist step always checks that each `dist/`
+is a fresh build. Use `ci` as the required check. It accepts skipped test jobs
 only when the planner selected no projects.
 
 The release workflow releases `affected` and `release` with the repository's
@@ -374,7 +375,7 @@ run = 'python3 "$(git rev-parse --show-toplevel)/.release-tasks/release.py"'
 
 ### Releasing this repository
 
-This repo uses the local actions from its committed `dist/` on `main`.
+This repo uses the local actions from their committed `dist/` folders on `main`.
 The `affected` and `release` projects extend the local git-cliff tasks and
 publish independently as `affected-v<version>` and `release-v<version>`.
 Changes to `package.json` or `pnpm-lock.yaml` belong to both histories.

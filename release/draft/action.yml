@@ -34,4 +34,4 @@ outputs:
 
 runs:
   using: node24
-  main: ../../dist/release-draft.js
+  main: ../dist/draft.js

@@ -4,8 +4,7 @@ monorepo_root = true
 # One root mise.lock for every project
 lockfile = true
 config_roots = ["affected", "release", "shared"]
-# The global dist check and entry point tests always run, even on docs PRs.
-affected_ignore = ["dist/**", "/*.md", "docs/**", "LICENSE"]
+affected_ignore = ["/*.md", "docs/**", "LICENSE"]
 
 # The actions' packages. Each holds its actions' own source next to their
 # action.yml files; both depend on the shared code in shared/, so a change there
@@ -82,7 +81,7 @@ tools = { git-cliff = "2.14.2" }
 run = "pnpm exec vitest run --config .config/vitest.config.ts"
 
 [tasks.build]
-description = "Bundles every action into dist/"
+description = "Bundles each package's actions into its dist/"
 run = "pnpm exec tsdown"
 
 [tasks."test:affected"]

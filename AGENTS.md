@@ -21,11 +21,12 @@ root Node project owns the toolchain and fixtures.
 - `shared/`: code shared by both, such as the Workspace module. Both packages
   depend on it, so a change here releases both.
 
-GitHub runs the committed `dist/`, never the source. `tsdown.config.ts`
-builds one root `dist/` with a named entry per action (`dist/affected.js`),
-and each `action.yml` points into it. hk's `dist` step rebuilds and stages
-`dist/` on every commit, and its check fails when `dist/` isn't a fresh
-build, so don't edit `dist/` by hand. `mise run build` rebuilds it.
+GitHub runs the committed bundles, never the source. `tsdown.config.ts`
+builds each package into its own `dist/`, with a named entry per action
+(`affected/dist/affected.js`, `release/dist/plan.js`), and each `action.yml`
+points at its entry. hk's `dist` step rebuilds and stages both on every
+commit, and its check fails when either isn't a fresh build, so don't edit
+them by hand. `mise run build` rebuilds them.
 
 Run `mise run test:affected` for a local PR check against `origin/main`.
 The CI environment adds a dependency from shared code to the root so

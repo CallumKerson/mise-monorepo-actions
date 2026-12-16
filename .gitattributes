@@ -1,4 +1,4 @@
 * text=auto eol=lf
 
 # Built by tsdown; the dist step in .config/hk.pkl keeps it current
-dist/** -diff linguist-generated=true
+*/dist/** -diff linguist-generated=true

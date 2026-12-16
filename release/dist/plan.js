@@ -1,6 +1,5 @@
-import { a as findPendingRelease, m as readPackages, v as connect } from "./release-pull-requests-c018d579.js";
+import { S as readWorkspace, T as connect, i as setOutput, n as info, r as setFailed, u as findPendingRelease, y as readPackages } from "./core-75dc522b.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-06e9d2be.js";
-import { a as setOutput, d as readWorkspace, i as setFailed, r as info } from "./core-8827c92f.js";
 import { t as checkMise } from "./mise-a9397445.js";
 // release/plan/main.ts
 /**

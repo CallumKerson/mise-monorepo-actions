@@ -74,4 +74,4 @@ outputs:
 
 runs:
   using: node24
-  main: ../dist/affected.js
+  main: dist/affected.js

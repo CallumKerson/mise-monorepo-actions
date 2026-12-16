@@ -1,10 +1,33 @@
-import { _ as SkipReleaseError, a as findPendingRelease, m as readPackages, n as openReleasePullRequest, o as isInMergeQueue, r as updateReleasePullRequest, s as openPullRequest, t as holdsRelease, v as connect, y as releaseBaseHead } from "./release-pull-requests-c018d579.js";
+import { C as capture, E as releaseBaseHead, S as readWorkspace, T as connect, a as warning, c as updateReleasePullRequest, d as isInMergeQueue, f as openPullRequest, i as setOutput, n as info, o as holdsRelease, r as setFailed, s as openReleasePullRequest, t as getInput, u as findPendingRelease, w as SkipReleaseError, y as readPackages } from "./core-75dc522b.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-06e9d2be.js";
-import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-8827c92f.js";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { n as paths, t as commitOf } from "./git-72aaa437.js";
 import { t as checkMise } from "./mise-a9397445.js";
+// shared/git.ts
+/** The paths git prints with `-z`, NUL-separated and unquoted */
+const paths = async (dir, ...args) => (await capture("git", [
+	"-c",
+	"core.quotePath=false",
+	...args,
+	"-z"
+], { cwd: dir })).split("\0").filter((file) => file !== "");
+/**
+* The SHA of the commit `revision` names in the clone, or empty when there is
+* none. `revision` is never read as an option, even when it starts with `-`.
+*/
+const commitOf = async (dir, revision) => {
+	try {
+		return (await capture("git", [
+			"rev-parse",
+			"--verify",
+			"--quiet",
+			"--end-of-options",
+			`${revision}^{commit}`
+		], { cwd: dir })).trim();
+	} catch {
+		return "";
+	}
+};
 // release/working-tree.ts
 /** Check the index and working tree even if git normally hides untracked files */
 const isClean = async (dir) => (await paths(dir, "status", "--porcelain", "--untracked-files=normal")).length === 0;
