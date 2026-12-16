@@ -1,0 +1,38 @@
+name: Release plan
+description: Lists the packages of a mise monorepo that have something to release
+author: Callum Kerson
+
+inputs:
+  token:
+    description: >-
+      A token that can read the repository's pull requests and releases,
+      drafts included, to find pending releases
+    required: true
+  next-version-task:
+    description: >-
+      The task that prints a package's next version, or nothing when it has
+      nothing to release. Every project that defines it is a package
+    required: false
+    default: next-version
+  prepare-release-task:
+    description: >-
+      The task that writes a package's release, which every package must
+      also define
+    required: false
+    default: prepare-release
+  paths-format:
+    description: >-
+      The format of `RELEASE_PATHS`: `space`, `comma`, `newline` or `json`
+    required: false
+    default: space
+
+outputs:
+  releases:
+    description: >-
+      The packages with something to release, as a JSON array of
+      `{package, version}`, for a `release/prepare` matrix. A package with a
+      pending release is left out
+
+runs:
+  using: node24
+  main: ../../dist/release-plan.js

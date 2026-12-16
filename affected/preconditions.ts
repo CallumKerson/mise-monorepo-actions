@@ -13,7 +13,7 @@ const isMissingCommand = (error: unknown): boolean =>
 /** Fails with a message naming the fix when the workflow lacks either */
 const checkPreconditions = async (dir: string): Promise<void> => {
   try {
-    await capture('mise', ['--version'], dir)
+    await capture('mise', ['--version'], { cwd: dir })
   } catch (error: unknown) {
     if (isMissingCommand(error)) {
       throw new Error(

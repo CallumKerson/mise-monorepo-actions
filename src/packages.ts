@@ -1,0 +1,138 @@
+/**
+ * Packages: the projects of a Workspace that are released, with the names,
+ * tags and paths their release tasks get
+ */
+import { type Project, type Workspace, dependenciesOf } from './workspace.js'
+
+const pathsFormats = ['space', 'comma', 'newline', 'json'] as const
+
+/** How `RELEASE_PATHS` lists a package's folders */
+type PathsFormat = (typeof pathsFormats)[number]
+
+interface Package {
+  /** `RELEASE_NAME`: its folder's last segment, or the repository's name */
+  name: string
+  /** Its folder, relative to the monorepo's root; `.` for the root package */
+  root: string
+  /** Whether it is the repo's root project, tagged `v<version>` */
+  isRoot: boolean
+  /**
+   * Its folder and those of every project it depends on, directly or not;
+   * only `.` for the root package
+   */
+  paths: string[]
+}
+
+interface PackageSettings {
+  /** The repository's name, which names the root package */
+  repositoryName: string
+  /** The task that makes a project a package, `next-version` by default */
+  nextVersionTask: string
+  /** The task every package must define too, `prepare-release` by default */
+  prepareReleaseTask: string
+}
+
+/** Fails when two packages share a name, as they would share tags */
+const checkNames = (packages: Package[]): void => {
+  for (const [name, named] of Map.groupBy(packages, (each) => each.name)) {
+    if (named.length > 1) {
+      throw new Error(
+        `Packages ${named.map((each) => each.root).join(' and ')} are both named ${name}, so they would share tags. Rename one of their folders.`
+      )
+    }
+  }
+}
+
+/** The package a project is, named and with its paths */
+const toPackage = (
+  workspace: Workspace,
+  project: Project,
+  repositoryName: string
+): Package => {
+  const isRoot = project.root === '.'
+  const dependencies = dependenciesOf(workspace, project).map(
+    (dependency) => dependency.root
+  )
+  return {
+    isRoot,
+    name: isRoot ? repositoryName : (project.root.split('/').at(-1) ?? ''),
+    paths: isRoot ? ['.'] : [project.root, ...dependencies],
+    root: project.root
+  }
+}
+
+/**
+ * The packages of `workspace`: each project that defines the next-version
+ * task, sorted by folder. Fails when two would share a name, or when one
+ * lacks the prepare-release task.
+ */
+const readPackages = (
+  workspace: Workspace,
+  settings: PackageSettings
+): Package[] => {
+  const projects = workspace.projects
+    .filter((project) => project.tasks.includes(settings.nextVersionTask))
+    .toSorted((first, second) => first.root.localeCompare(second.root))
+  const packages = projects.map((project) => {
+    const pkg = toPackage(workspace, project, settings.repositoryName)
+    if (!project.tasks.includes(settings.prepareReleaseTask)) {
+      throw new Error(
+        `Package ${pkg.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`
+      )
+    }
+    return pkg
+  })
+  checkNames(packages)
+  return packages
+}
+
+/** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
+const releaseTag = (pkg: Package, version: string): string =>
+  pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
+
+/** A regular expression that matches the package's tags and no others */
+const releaseTagPattern = (pkg: Package): string =>
+  pkg.isRoot
+    ? '^v[0-9]'
+    : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`
+
+/** Checks that `format` names a paths format */
+const parsePathsFormat = (format: string): PathsFormat => {
+  if (!pathsFormats.includes(format as PathsFormat)) {
+    throw new Error(
+      `paths-format is ${format}, but must be one of ${pathsFormats.join(', ')}`
+    )
+  }
+  return format as PathsFormat
+}
+
+/** The package's paths as `RELEASE_PATHS` gives them, in `format` */
+const formatPaths = (pkg: Package, format: PathsFormat): string => {
+  switch (format) {
+    case 'comma': {
+      return pkg.paths.join(',')
+    }
+    case 'newline': {
+      return pkg.paths.join('\n')
+    }
+    case 'json': {
+      return JSON.stringify(pkg.paths)
+    }
+    case 'space': {
+      return pkg.paths.join(' ')
+    }
+    default: {
+      const unknown: never = format
+      throw new Error(`Unknown paths format ${String(unknown)}`)
+    }
+  }
+}
+
+export {
+  formatPaths,
+  parsePathsFormat,
+  readPackages,
+  releaseTag,
+  releaseTagPattern
+}
+export type { Package, PackageSettings, PathsFormat }

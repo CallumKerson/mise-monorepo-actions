@@ -6,17 +6,28 @@ const execFileAsync = promisify(execFile)
 /** The JSON from mise for a large monorepo can outgrow the default 1 MiB */
 const maxBuffer = Number.POSITIVE_INFINITY
 
+/** Where a command runs, and what it adds to the environment */
+interface ExecOptions {
+  cwd: string
+  env?: Record<string, string>
+}
+
 /**
- * Runs `command` in `cwd` and returns its stdout. On failure, throws an error
- * that holds the command line and its stderr.
+ * Runs `command` in `cwd`, adding `env` to the environment, and returns its
+ * stdout. On failure, throws an error that holds the command line and its
+ * stderr.
  */
 const capture = async (
   command: string,
   args: string[],
-  cwd: string
+  { cwd, env = {} }: ExecOptions
 ): Promise<string> => {
   try {
-    const { stdout } = await execFileAsync(command, args, { cwd, maxBuffer })
+    const { stdout } = await execFileAsync(command, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      maxBuffer
+    })
     return stdout
   } catch (error: unknown) {
     const stderr = (error as { stderr?: string }).stderr?.trim() ?? ''
@@ -28,3 +39,4 @@ const capture = async (
 }
 
 export { capture }
+export type { ExecOptions }

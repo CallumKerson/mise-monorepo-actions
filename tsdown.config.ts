@@ -9,7 +9,10 @@ export default defineConfig({
    */
   deps: { alwaysBundle: [/.*/] },
   // One named entry per action; each action.yml points at its entry
-  entry: { affected: 'affected/index.ts' },
+  entry: {
+    affected: 'affected/index.ts',
+    'release-plan': 'release/plan/index.ts'
+  },
   // Keep dist/<action>.js rather than .mjs
   fixedExtension: false,
   platform: 'node',

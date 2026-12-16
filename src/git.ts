@@ -22,7 +22,9 @@ const fullRunRevisions = async (
   dir: string
 ): Promise<{ base: string; head: string }> => {
   const commitTree = async (...args: string[]): Promise<string> =>
-    (await capture('git', [...identity, 'commit-tree', ...args], dir)).trim()
+    (
+      await capture('git', [...identity, 'commit-tree', ...args], { cwd: dir })
+    ).trim()
   const base = await commitTree(emptyTree, '-m', 'Nothing')
   return {
     base,
@@ -32,7 +34,9 @@ const fullRunRevisions = async (
 
 /** The lines of git's output, empty ones dropped */
 const lines = async (dir: string, ...args: string[]): Promise<string[]> =>
-  (await capture('git', args, dir)).split('\n').filter((line) => line !== '')
+  (await capture('git', args, { cwd: dir }))
+    .split('\n')
+    .filter((line) => line !== '')
 
 /**
  * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
@@ -40,7 +44,9 @@ const lines = async (dir: string, ...args: string[]): Promise<string[]> =>
  */
 const mergeBase = async (dir: string, ref: string): Promise<string> => {
   try {
-    return (await capture('git', ['merge-base', ref, 'HEAD'], dir)).trim()
+    return (
+      await capture('git', ['merge-base', ref, 'HEAD'], { cwd: dir })
+    ).trim()
   } catch {
     return ''
   }
@@ -62,7 +68,7 @@ const commitOf = async (dir: string, revision: string): Promise<string> => {
           '--end-of-options',
           `${revision}^{commit}`
         ],
-        dir
+        { cwd: dir }
       )
     ).trim()
   } catch {
@@ -92,7 +98,7 @@ const allFiles = async (dir: string): Promise<string[]> =>
 /** Whether the clone in `dir` is shallow */
 const isShallow = async (dir: string): Promise<boolean> =>
   (
-    await capture('git', ['rev-parse', '--is-shallow-repository'], dir)
+    await capture('git', ['rev-parse', '--is-shallow-repository'], { cwd: dir })
   ).trim() === 'true'
 
 export {
