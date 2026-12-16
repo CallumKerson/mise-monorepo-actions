@@ -13,6 +13,8 @@ import {
 } from '@actions/core'
 import { checkCoverage } from './coverage.js'
 import { checkPreconditions } from './preconditions.js'
+import { codeqlLanguages } from './languages.js'
+import { readDisableTools } from './disable-tools.js'
 import { writeSummary } from './summary.js'
 
 /**
@@ -31,12 +33,21 @@ const describeRange = (range: Range): string =>
     ? `Full run: every project counts as changed, as ${range.reason}`
     : `Comparing with ${range.base}, ${range.reason}`
 
-/** Sets the outputs for a run that compares `range` and runs `matrix` */
-const setOutputs = (range: Range, { matrix }: Plan): void => {
+/**
+ * Sets the outputs for a run that compares `range` and runs `matrix`, letting
+ * test jobs skip `disableTools`
+ */
+const setOutputs = (
+  range: Range,
+  { matrix }: Plan,
+  disableTools: string
+): void => {
   setOutput('matrix', matrix)
   setOutput('any', matrix.include.length > 0)
   setOutput('base', range.base)
   setOutput('changed-files', range.changedFiles)
+  setOutput('languages', codeqlLanguages(range.changedFiles))
+  setOutput('disable-tools', disableTools)
 }
 
 /**
@@ -58,6 +69,10 @@ const readCheckedWorkspace = async (
 const planAndOutput = async (dir: string): Promise<void> => {
   const tasks = readTasks()
   await checkPreconditions(dir)
+  const disableTools = await readDisableTools(
+    dir,
+    getInput('disable-tools-file')
+  )
   const range = await chooseRange(dir, {
     base: getInput('base'),
     full: getBooleanInput('full')
@@ -66,7 +81,7 @@ const planAndOutput = async (dir: string): Promise<void> => {
   info(rangeText)
   const workspace = await readCheckedWorkspace(dir, tasks.gate)
   const result = await planRun(workspace, tasks, range.base)
-  setOutputs(range, result)
+  setOutputs(range, result, disableTools)
   await writeSummary(rangeText, result, range.base === '')
 }
 
