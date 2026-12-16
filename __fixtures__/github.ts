@@ -250,7 +250,8 @@ const createRelease: Handler = (repository, { body }) => {
 /**
  * PATCH /repos/{owner}/{repo}/releases/{id}: publishes a draft with `draft:
  * false`. `make_latest`, `true` unless given, marks a published release as
- * the repository's only latest one.
+ * the repository's only latest one; any value but `true`, `false` or
+ * `legacy` fails, as GitHub's does.
  */
 const updateRelease: Handler = (repository, { body, params }) => {
   const found = repository.releases.find(
@@ -262,6 +263,12 @@ const updateRelease: Handler = (repository, { body, params }) => {
   const { draft = found.draft, make_latest: makeLatest = 'true' } = body as {
     draft?: boolean
     make_latest?: string
+  }
+  if (!['true', 'false', 'legacy'].includes(makeLatest)) {
+    return failure(
+      422,
+      `Validation Failed: make_latest ${makeLatest} isn't true, false or legacy`
+    )
   }
   found.draft = draft
   if (!draft && makeLatest === 'true') {
