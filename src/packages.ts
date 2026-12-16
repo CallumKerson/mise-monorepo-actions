@@ -90,8 +90,14 @@ const readPackages = (
 const releaseTag = (pkg: Package, version: string): string =>
   pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
 
-/** A regular expression that matches the root package's tags */
+/**
+ * A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
+ * the start of the root package's tags
+ */
 const rootTagPattern = '^v[0-9]'
+
+/** A whole root package's tag, `v<version>` */
+const rootTag = /^v\d+\.\d+\.\d+\S*$/u
 
 /** A regular expression that matches the package's tags and no others */
 const releaseTagPattern = (pkg: Package): string =>
@@ -100,8 +106,7 @@ const releaseTagPattern = (pkg: Package): string =>
     : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`
 
 /** Whether `tag` is a root package's tag, `v<version>` */
-const isRootTag = (tag: string): boolean =>
-  new RegExp(rootTagPattern, 'u').test(tag)
+const isRootTag = (tag: string): boolean => rootTag.test(tag)
 
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format: string): PathsFormat => {

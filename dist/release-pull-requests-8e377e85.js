@@ -50,12 +50,17 @@ const readPackages = (workspace, settings) => {
 };
 /** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
 const releaseTag = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`;
-/** A regular expression that matches the root package's tags */
+/**
+* A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
+* the start of the root package's tags
+*/
 const rootTagPattern = "^v[0-9]";
+/** A whole root package's tag, `v<version>` */
+const rootTag = /^v\d+\.\d+\.\d+\S*$/u;
 /** A regular expression that matches the package's tags and no others */
 const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
 /** Whether `tag` is a root package's tag, `v<version>` */
-const isRootTag = (tag) => new RegExp(rootTagPattern, "u").test(tag);
+const isRootTag = (tag) => rootTag.test(tag);
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format) => {
 	if (!pathsFormats.includes(format)) throw new Error(`paths-format is ${format}, but must be one of ${pathsFormats.join(", ")}`);

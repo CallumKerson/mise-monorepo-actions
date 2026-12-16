@@ -106,4 +106,24 @@ describe('release/publish', () => {
       { draft: false, latest: true, tagName: 'v1.1.0' }
     ])
   })
+
+  it('leaves the latest release alone for a tag that only starts like a root tag', async () => {
+    expect.hasAssertions()
+
+    const github = await createGitHub()
+    github.addRelease({ draft: false, latest: true, tagName: 'v3.0.0' })
+    github.addRelease({ tagName: 'v2-v1.0.0' })
+    await setUpAction('release/publish', {
+      tag: 'v2-v1.0.0',
+      token: 'test-token'
+    })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(github.repository.releases).toMatchObject([
+      { draft: false, latest: true, tagName: 'v3.0.0' },
+      { draft: false, latest: false, tagName: 'v2-v1.0.0' }
+    ])
+  })
 })
