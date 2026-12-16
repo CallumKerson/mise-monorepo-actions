@@ -17,12 +17,18 @@ for the full suite. Run one project with `mise run //affected:verify`,
 `mise run test:root` for type checking and cross-package tests.
 
 CI uses `./affected` to plan one job per affected project on pull requests
-and all three jobs on main. A package change selects just that package.
-Changes to the shared library, fixtures or toolchain select the library
-and both consumers. Each job tests its project with current and minimum
-mise. The lint job always checks bundle freshness, types and cross-package
-behaviour. Use `ci` as the required check. It accepts a skipped matrix only
-when the planner explicitly selected no projects.
+and all three jobs on main, so its workflow doubles as an example. A package
+change selects just that package. Changes to the shared library, fixtures or
+toolchain select the library and both consumers. Each project runs its
+`verify` task twice: once with the latest mise and once with the oldest the
+actions support. The lint job runs `mise run lint`, hk's checks on the files
+changed since the merge base, and its dist step always checks that `dist/` is
+a fresh build. The root job type checks and tests the committed entry points
+on every change. Use `ci` as the required check. It accepts skipped test jobs
+only when the planner selected no projects.
+
+The release workflow releases `affected` and `release` with the repository's
+own release actions.
 
 ## Setup
 

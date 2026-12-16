@@ -1,3 +1,11 @@
+# Pull request pipeline, which runs this repository's own affected action.
+#
+# - plan: which projects the change affects, from the merge base (./affected).
+# - lint: hk's checks on the files changed since the merge base.
+# - root: type checks and tests the root's committed entry points.
+# - test: one job per affected project, running its `verify` task.
+# - minimum-mise: the same jobs on the oldest mise the actions support.
+# - ci: the single required check, failing closed.
 name: CI
 
 on:
@@ -12,17 +20,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The oldest mise the actions support, as minimumMiseVersion in
+  # shared/mise.ts. The shared tests fail when the two differ.
+  MINIMUM_MISE: 2026.12.8
+
 jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      base: ${{ steps.plan.outputs.base }}
       any: ${{ steps.plan.outputs.any }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # the merge base must be in the clone
           persist-credentials: false
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
@@ -30,14 +44,46 @@ jobs:
       - id: plan
         uses: ./affected
         env:
+          # Makes the root a dependency of shared/, so a toolchain or fixture
+          # change selects every package
           MISE_ENV: ci
         with:
           tasks: verify
 
+  lint:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # hk diffs from the merge base
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      # hk's dist step always runs, so this fails when dist/ isn't a fresh build
+      - name: Check the changed files
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+        run: mise run lint ${BASE:+--base "$BASE"}
+
+  root:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          install_args: node pnpm
+      # Runs on every change: the entry points run dist/, which every package
+      # builds into
+      - run: mise run test:root
+
   test:
     needs: plan
     if: needs.plan.outputs.any == 'true'
-    name: Test ${{ matrix.project }}
+    name: ${{ matrix.project }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -46,45 +92,53 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
           install_args: node pnpm
-      - uses: ./.github/actions/test
-        with:
-          task: ${{ matrix.tasks }}
+      - name: ${{ matrix.tasks }}
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: mise run "$TASKS"
 
-  lint:
+  minimum-mise:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    name: ${{ matrix.project }} (minimum mise)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # The tests build fixture repositories with git, and hk reads history
-          fetch-depth: 0
           persist-credentials: false
-      - name: Install tooling
-        uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
-          auto_update: true
-      # Includes the dist check, which fails when dist/ isn't a fresh build
-      - run: mise run check-all
-      - uses: ./.github/actions/test
-        with:
-          task: //:test:root
+          version: ${{ env.MINIMUM_MISE }}
+          install_args: node pnpm
+      - name: ${{ matrix.tasks }}
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: mise run "$TASKS"
 
   ci:
-    name: ci
+    # Always runs, so a run with no test jobs still has a result
     if: always()
-    needs: [plan, lint, test]
+    needs: [plan, lint, root, test, minimum-mise]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require every planned check
+      # Fail closed: the test jobs may skip only when the plan selected nothing
+      - name: Check that every needed job passed
         env:
-          PASSED: >-
-            ${{ needs.plan.result == 'success' && needs.lint.result == 'success'
-            && ((needs.plan.outputs.any == 'true' && needs.test.result == 'success')
-            || (needs.plan.outputs.any == 'false' && needs.test.result == 'skipped')) }}
-        run: test "$PASSED" = true
+          GOT: >-
+            plan ${{ needs.plan.result }}, lint ${{ needs.lint.result }},
+            root ${{ needs.root.result }}, test ${{ needs.test.result }},
+            minimum-mise ${{ needs.minimum-mise.result }}
+          WANT: >-
+            plan success, lint success, root success,
+            test ${{ needs.plan.outputs.any == 'true' && 'success' || 'skipped' }},
+            minimum-mise ${{ needs.plan.outputs.any == 'true' && 'success' || 'skipped' }}
+        run: test "$GOT" = "$WANT"

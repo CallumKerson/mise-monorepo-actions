@@ -1,3 +1,15 @@
+# Releases this repository's packages, affected and release, with its own
+# release actions. Each package defines the `next-version` and
+# `prepare-release` mise tasks the actions run.
+#
+# - draft: tag each merged release pull request and draft its release.
+# - publish: publish each draft. Nothing builds assets, so it needs no wait.
+# - plan: list the packages with unreleased changes, after draft has tagged
+#   the last release.
+# - prepare: open or update each package's release pull request.
+#
+# Every job uses the release GitHub App's token, not GITHUB_TOKEN, whose tags
+# and pull requests start no workflows.
 name: Release
 
 on:
@@ -5,21 +17,24 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+# One at a time, so a slow run can't overwrite newer release pull requests
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
+  # Skips the pnpm install, which the release tasks don't need
   MISE_ENV: release
-
-concurrency:
-  group: release-main
-  cancel-in-progress: false
 
 jobs:
   draft:
-    if: github.ref == 'refs/heads/main' && vars.RELEASE_APP_CLIENT_ID != ''
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       drafts: ${{ steps.draft.outputs.releases }}
     steps:
@@ -42,16 +57,45 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
 
+  publish:
+    needs: draft
+    if: needs.draft.outputs.drafts != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.draft.outputs.drafts) }}
+    name: publish ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - uses: ./release/publish
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          tag: ${{ matrix.tag }}
+
   plan:
     needs: draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       proposals: ${{ steps.plan.outputs.releases }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # the release tasks read every tag
           persist-credentials: false
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
@@ -61,23 +105,27 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          # Draft releases are visible only with write access
           permission-contents: write
           permission-pull-requests: read
       - id: plan
         uses: ./release/plan
         with:
           token: ${{ steps.app-token.outputs.token }}
-          paths-format: json
+          paths-format: json  # RELEASE_EXTRA_PATHS is JSON
 
   prepare:
     needs: plan
     if: needs.plan.outputs.proposals != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.proposals) }}
+    name: prepare ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -98,28 +146,3 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           package: ${{ matrix.package }}
           paths-format: json
-
-  publish:
-    needs: draft
-    if: needs.draft.outputs.drafts != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.draft.outputs.drafts) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-      - uses: ./release/publish
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-          tag: ${{ matrix.tag }}

@@ -9,8 +9,10 @@ import { fakeMise, hideMise } from '../../__fixtures__/mise.js'
 import { run as affected } from '../../affected/main.js'
 import { createGitHub } from '../../__fixtures__/github.js'
 import { run as draft } from '../../release/draft/main.js'
+import { parse } from 'yaml'
 import { run as plan } from '../../release/plan/main.js'
 import { run as prepare } from '../../release/prepare/main.js'
+import { readFile } from 'node:fs/promises'
 
 vi.mock(
   import('@actions/core'),
@@ -126,5 +128,26 @@ describe.each(actions)('$name', ({ run, setUp }) => {
       'mise --version printed "mise: something went wrong": expected it to start with a version such as 2026.12.8'
     )
     expect(action().outputs).toStrictEqual({})
+  })
+})
+
+describe("cI's minimum mise", () => {
+  it('is the oldest mise the actions support', async () => {
+    expect.hasAssertions()
+
+    const workflow = parse(
+      await readFile(
+        new URL('../../.github/workflows/ci.yaml', import.meta.url),
+        'utf8'
+      )
+    ) as { env: { MINIMUM_MISE: string } }
+    await setUpAffected()
+    await fakeMise('2000.1.0 linux-x64 (2000-01-01)')
+
+    await affected()
+
+    expect(action().failure).toContain(
+      `is older than ${workflow.env.MINIMUM_MISE}, the oldest`
+    )
   })
 })

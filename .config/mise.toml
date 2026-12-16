@@ -59,6 +59,18 @@ run = "hk fix --no-fail-fast"
 [tasks.fix-all]
 run = "hk fix --all --no-fail-fast"
 
+[tasks.lint]
+description = "Runs hk's checks on the files changed since --base, or on every file"
+usage = 'flag "--base <ref>" help="Check only the files changed since this revision"'
+# A linter config change checks every file
+run = """
+lint_config=".config/hk.pkl .config/hk .config/mise.toml .config/oxfmtrc.json .config/oxlintrc.jsonc .config/rumdl.toml .config/ryl.toml .config/tombi.toml"
+if [ -n "${usage_base:-}" ] && git diff --quiet "$usage_base" HEAD -- $lint_config; then
+  exec hk check --no-fail-fast --from-ref "$usage_base" --to-ref HEAD
+fi
+exec hk check --all --no-fail-fast
+"""
+
 [tasks.typecheck]
 description = "Type checks the source and tests"
 run = "pnpm exec tsc --noEmit"
