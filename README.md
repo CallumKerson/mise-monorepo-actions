@@ -154,6 +154,77 @@ Its outputs are the `version`, the `pull-request-number` and
 `skipped`. The `version` is the proposed version, also when the `operation` is
 `skipped`.
 
+### Default git-cliff tasks
+
+The default tasks use conventional commits and Git tags to propose a version.
+They look at the package, its dependencies and any extra paths passed to
+git-cliff. The shipped config releases features, fixes, performance changes,
+breaking changes and dependency updates scoped as `build(deps)` or
+`chore(deps)`. The first release is `0.1.0`. Once released, a breaking
+change on a `0.x` version bumps the minor version. A package with no
+releasable changes produces empty output.
+
+In the root mise config, add the following templates. These use mise's
+experimental task templates and fetch the script and its config from the
+same release. Replace `release-v0.1.0` in both URLs with the released tag you
+want to use.
+
+```toml
+[settings]
+experimental = true
+
+[task_templates.release-next-version]
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.py?ref=release-v0.1.0"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "next-version" }
+
+[task_templates.release-prepare]
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.py?ref=release-v0.1.0"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "prepare-release" }
+```
+
+Opt a project in with these entries in its mise config:
+
+```toml
+[tasks]
+next-version = { extends = "release-next-version" }
+prepare-release = { extends = "release-prepare" }
+```
+
+Both tasks need Python 3.11 or later on `PATH`. Use the default space-delimited
+`paths-format`, or set `paths-format: json` in plan and prepare when a path
+contains whitespace. Set `RELEASE_EXTRA_PATHS` in the package config to a
+space-delimited list or JSON array of extra paths relative to the repository
+root. Set `RELEASE_CLIFF_CONFIG` to your own config file, relative to the
+package folder or absolute.
+
+`prepare-release` prepends the new notes to `CHANGELOG.md` and prints the
+same notes for the pull request. It updates the package's static version in
+`pyproject.toml`, `Cargo.toml` or `package.json`, in that order, or writes
+`VERSION` if none exists. When present, it updates the corresponding local
+entry in `uv.lock`, `Cargo.lock` or `package-lock.json`, looking at the
+monorepo root first and the package folder second. pnpm workspace lockfiles
+don't record a version for the importer, so no equivalent edit is needed
+there. For inherited versions, dynamically computed versions or other
+lockfile formats that need editing, supply your own `prepare-release` task.
+
+To use the same scripts without remote tasks or task templates, copy
+`release/tasks/release.py` and `release/tasks/cliff.toml` from the release
+into `.release-tasks/` at your monorepo root. Install git-cliff 2.14.2 and
+Python 3.11 or newer on the task's `PATH`, then paste this into each package's
+mise config:
+
+```toml
+[tasks.next-version]
+env = { RELEASE_TASK = "next-version" }
+run = 'python3 "$(git rev-parse --show-toplevel)/.release-tasks/release.py"'
+
+[tasks.prepare-release]
+env = { RELEASE_TASK = "prepare-release" }
+run = 'python3 "$(git rev-parse --show-toplevel)/.release-tasks/release.py"'
+```
+
 ## Publishing releases
 
 `release/publish` publishes the draft release for one `tag`, so call it once

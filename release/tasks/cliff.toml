@@ -1,0 +1,30 @@
+[changelog]
+body = """
+## {{ version }}
+
+{% for group, entries in commits | group_by(attribute="group") %}
+### {{ group }}
+{% for commit in entries %}
+- {{ commit.message | split(pat="\n") | first | trim }}{% if commit.breaking %} (breaking){% endif %}
+{% endfor %}
+{% endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+filter_commits = true
+protect_breaking_commits = true
+commit_parsers = [
+  { message = "^feat", group = "Features" },
+  { message = "^fix", group = "Fixes" },
+  { message = "^perf", group = "Performance" },
+  { message = '^(build|chore)\(deps\)', group = "Dependencies" },
+  { field = "breaking", pattern = "true", group = "Breaking changes" },
+]
+
+[bump]
+initial_tag = "0.1.0"
+breaking_always_bump_major = false
+features_always_bump_minor = false

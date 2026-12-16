@@ -64,6 +64,7 @@ run = "pnpm exec tsc --noEmit"
 [tasks.test]
 description = "Type checks, then runs the tests against real git and mise"
 depends = ["typecheck"]
+tools = { git-cliff = "2.14.2" }
 run = "pnpm exec vitest run --config .config/vitest.config.ts"
 
 [tasks.build]
