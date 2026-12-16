@@ -617,6 +617,68 @@ describe('release/prepare', () => {
       )
     })
 
+    it.each(
+      (
+        [
+          [401, 'Bad credentials', {}, 'release token is valid'],
+          [429, 'Too many requests', {}, 'API rate limit resets'],
+          [403, 'Forbidden', { 'retry-after': '60' }, 'API rate limit resets'],
+          [
+            403,
+            'Forbidden',
+            { 'x-ratelimit-remaining': '0' },
+            'API rate limit resets'
+          ],
+          [403, 'Secondary rate limit', {}, 'API rate limit resets'],
+          [422, 'Reference does not exist', {}, 'Reference does not exist'],
+          [503, 'Service unavailable', {}, 'Service unavailable']
+        ] as const
+      ).map(([status, message, headers, diagnostic]) => ({
+        diagnostic,
+        headers,
+        message,
+        status
+      }))
+    )(
+      'fails without mutating state when the reset returns $status $message',
+      async ({ status, message, headers, diagnostic }) => {
+        expect.hasAssertions()
+
+        const { github } = await webMonorepo()
+        const head = 'b'.repeat(40)
+        github.repository.refs.set('heads/release/web', head)
+        github.addPullRequest({
+          head: 'release/web',
+          title: 'chore(release): web v1.1.1'
+        })
+        github.repository.refUpdateFailure = { headers, message, status }
+        const before = structuredClone(github.repository.pullRequests)
+        await setUpAction('release/prepare', {
+          package: 'web',
+          token: 'test-token'
+        })
+
+        await run()
+
+        expect(action().failure).toContain(
+          `GitHub could not reset release/web (HTTP ${status})`
+        )
+        expect(action().failure).toContain(diagnostic)
+        expect({
+          operation: action().outputs.operation,
+          warnings: logged('warning')
+        }).toStrictEqual({
+          operation: undefined,
+          warnings: []
+        })
+        expect({
+          commits: github.repository.commits.size,
+          head: github.repository.refs.get('heads/release/web'),
+          pullRequests: github.repository.pullRequests
+        }).toStrictEqual({ commits: 0, head, pullRequests: before })
+      }
+    )
+
     it('skips it, warning that the token may lack contents write permission, when GitHub forbids the reset', async () => {
       expect.hasAssertions()
 
