@@ -2,7 +2,7 @@
  * The coverage check: every project that CI can only check through its gate
  * task has one
  */
-import type { Workspace } from '../src/workspace.js'
+import type { Workspace } from '../shared/workspace.js'
 
 /**
  * The IDs of the projects with `gateTask` and of every project they depend on,

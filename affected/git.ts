@@ -1,0 +1,67 @@
+import { capture } from '../shared/exec.js'
+import { paths } from '../shared/git.js'
+
+/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
+const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+
+/** Git config for commit-tree, which needs an identity a runner doesn't have */
+const identity = [
+  '-c',
+  'user.name=mise-monorepo-actions',
+  '-c',
+  'user.email=mise-monorepo-actions@invalid',
+  '-c',
+  'commit.gpgSign=false'
+]
+
+/**
+ * A base and head between which every file in `HEAD`'s tree was added: two
+ * unreferenced commits, one with an empty tree and one with `HEAD`'s tree, as
+ * mise's `--affected` has no "everything" mode
+ */
+const fullRunRevisions = async (
+  dir: string
+): Promise<{ base: string; head: string }> => {
+  const commitTree = async (...args: string[]): Promise<string> =>
+    (
+      await capture('git', [...identity, 'commit-tree', ...args], { cwd: dir })
+    ).trim()
+  const base = await commitTree(emptyTree, '-m', 'Nothing')
+  return {
+    base,
+    head: await commitTree('HEAD^{tree}', '-p', base, '-m', 'Everything')
+  }
+}
+
+/**
+ * The merge base of `ref` and HEAD, or empty when `ref` is missing or they
+ * share no history
+ */
+const mergeBase = async (dir: string, ref: string): Promise<string> => {
+  try {
+    return (
+      await capture('git', ['merge-base', ref, 'HEAD'], { cwd: dir })
+    ).trim()
+  } catch {
+    return ''
+  }
+}
+
+/** The paths that differ between `base` and HEAD, including both sides of renames. */
+const filesChangedSince = async (
+  dir: string,
+  base: string
+): Promise<string[]> =>
+  paths(dir, 'diff', '--name-only', '--no-renames', base, 'HEAD')
+
+/** Every file in HEAD, sorted */
+const allFiles = async (dir: string): Promise<string[]> =>
+  paths(dir, 'ls-tree', '-r', '--name-only', 'HEAD')
+
+/** Whether the clone in `dir` is shallow */
+const isShallow = async (dir: string): Promise<boolean> =>
+  (
+    await capture('git', ['rev-parse', '--is-shallow-repository'], { cwd: dir })
+  ).trim() === 'true'
+
+export { allFiles, filesChangedSince, fullRunRevisions, isShallow, mergeBase }

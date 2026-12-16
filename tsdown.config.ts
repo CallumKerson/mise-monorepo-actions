@@ -1,23 +1,38 @@
 // See: https://tsdown.dev/options/config-file
 
-import { defineConfig } from 'tsdown'
+import { type UserConfig, defineConfig } from 'tsdown'
 
-export default defineConfig({
+/** What every package's bundle shares */
+const bundle: UserConfig = {
   /*
    * An action runs dist/ as is, with no install step, so every dependency is
    * bundled into it
    */
   deps: { alwaysBundle: [/.*/] },
-  // One named entry per action; each action.yml points at its entry
-  entry: {
-    affected: 'affected/index.ts',
-    'release-draft': 'release/draft/index.ts',
-    'release-plan': 'release/plan/index.ts',
-    'release-prepare': 'release/prepare/index.ts',
-    'release-publish': 'release/publish/index.ts'
-  },
   // Keep dist/<action>.js rather than .mjs
   fixedExtension: false,
   platform: 'node',
   target: 'node24'
-})
+}
+
+/*
+ * One build per package, into its own dist/, so a package's release holds
+ * only its own bundle. Each action.yml points at its named entry.
+ */
+export default defineConfig([
+  {
+    ...bundle,
+    entry: { affected: 'affected/index.ts' },
+    outDir: 'affected/dist'
+  },
+  {
+    ...bundle,
+    entry: {
+      draft: 'release/draft/index.ts',
+      plan: 'release/plan/index.ts',
+      prepare: 'release/prepare/index.ts',
+      publish: 'release/publish/index.ts'
+    },
+    outDir: 'release/dist'
+  }
+])

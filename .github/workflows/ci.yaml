@@ -1,3 +1,11 @@
+# Pull request pipeline, which runs this repository's own affected action.
+#
+# - plan: which projects the change affects, from the merge base (./affected).
+# - lint: hk's checks on the files changed since the merge base.
+# - test: one job per affected project, running its `verify` task. A package's
+#   type checks and tests it; the root's runs hk on every file.
+# - minimum-mise: the package jobs on the oldest mise the actions support.
+# - ci: the single required check, failing closed.
 name: CI
 
 on:
@@ -12,57 +20,113 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The oldest mise the actions support, as minimumMiseVersion in
+  # shared/mise.ts. The shared tests fail when the two differ.
+  MINIMUM_MISE: 2026.12.8
+  # Adds the root's verify task, and makes the root a dependency of shared/,
+  # so a root file change (a linter config, a tool version, the lockfile) plans
+  # the root and every package (.config/mise.ci.toml)
+  MISE_ENV: ci
+
 jobs:
-  ci:
-    name: ci
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.plan.outputs.base }}
+      any: ${{ steps.plan.outputs.any }}
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # The tests build fixture repositories with git, and hk reads history
-          fetch-depth: 0
+          fetch-depth: 0  # the merge base must be in the clone
           persist-credentials: false
-      - name: Install tooling
-        uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
-          auto_update: true
-      - run: mise --version
-      # Includes the dist check, which fails when dist/ isn't a fresh build
-      - run: mise run check-all
-      - run: mise run test
+          install: false
+      - id: plan
+        uses: ./affected
+        with:
+          tasks: verify
+
+  lint:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # hk diffs from the merge base
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      # hk's dist step always runs, so this fails when dist/ isn't a fresh build
+      - name: Check the changed files
+        env:
+          BASE: ${{ needs.plan.outputs.base }}
+        run: mise run lint ${BASE:+--base "$BASE"}
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    name: ${{ matrix.project == '.' && 'root' || matrix.project }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          install_args: node pnpm
+      - name: ${{ matrix.tasks }}
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: mise run "$TASKS"
 
   minimum-mise:
-    name: test (minimum mise)
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    name: ${{ matrix.project == '.' && 'root' || matrix.project }} (minimum mise)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Read the minimum version from the action
-        id: minimum
-        run: |
-          version=$(awk -F "'" '/^const minimumMiseVersion = / { print $2 }' src/mise.ts)
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Expected a single minimumMiseVersion in src/mise.ts" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Install the minimum mise and test tools
+      # Linting doesn't depend on the mise version, so the root skips
+      - if: matrix.project != '.'
         uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
-          version: ${{ steps.minimum.outputs.version }}
+          version: ${{ env.MINIMUM_MISE }}
           install_args: node pnpm
-      - name: Check and report the installed version
+      - if: matrix.project != '.'
+        name: ${{ matrix.tasks }}
         env:
-          EXPECTED_MISE: ${{ steps.minimum.outputs.version }}
-        run: |
-          version=$(mise --version)
-          echo "$version"
-          if [[ "${version%% *}" != "$EXPECTED_MISE" ]]; then
-            echo "Expected mise $EXPECTED_MISE" >&2
-            exit 1
-          fi
-      - run: mise run test
+          TASKS: ${{ matrix.tasks }}
+        run: mise run "$TASKS"
+
+  ci:
+    # Always runs, so a run with no test jobs still has a result
+    if: always()
+    needs: [plan, lint, test, minimum-mise]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Fail closed: the test jobs may skip only when the plan selected nothing
+      - name: Check that every needed job passed
+        env:
+          GOT: >-
+            plan ${{ needs.plan.result }}, lint ${{ needs.lint.result }},
+            test ${{ needs.test.result }}, minimum-mise ${{ needs.minimum-mise.result }}
+          WANT: >-
+            plan success, lint success,
+            test ${{ needs.plan.outputs.any == 'true' && 'success' || 'skipped' }},
+            minimum-mise ${{ needs.plan.outputs.any == 'true' && 'success' || 'skipped' }}
+        run: test "$GOT" = "$WANT"

@@ -22,8 +22,7 @@
   "include": [
     "affected",
     "release",
-    "src",
-    "__fixtures__",
+    "shared",
     "__tests__",
     ".config/vitest.config.ts",
     "tsdown.config.ts"

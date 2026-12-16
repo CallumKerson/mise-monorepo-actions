@@ -1,7 +1,7 @@
 /**
  * The inputs every release action that runs a package's tasks shares
  */
-import { type PathsFormat, parsePathsFormat } from '../src/packages.js'
+import { type PathsFormat, parsePathsFormat } from './packages.js'
 import { getInput } from '@actions/core'
 
 interface ReleaseInputs {

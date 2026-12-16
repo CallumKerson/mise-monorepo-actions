@@ -8,7 +8,7 @@
     "**/*.toml",
     "**/*.yaml",
     "**/*.yml",
-    "dist/**",
+    "*/dist/**",
     "pnpm-lock.yaml"
   ],
   "printWidth": 80,

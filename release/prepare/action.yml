@@ -49,4 +49,4 @@ outputs:
 
 runs:
   using: node24
-  main: ../../dist/release-prepare.js
+  main: ../dist/prepare.js

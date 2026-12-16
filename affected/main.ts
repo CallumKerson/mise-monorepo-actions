@@ -3,7 +3,7 @@
  */
 import { type Plan, type TaskSelection, planRun } from './planner.js'
 import { type Range, chooseRange } from './range.js'
-import { type Workspace, readWorkspace } from '../src/workspace.js'
+import { type Workspace, readWorkspace } from '../shared/workspace.js'
 import {
   getBooleanInput,
   getInput,

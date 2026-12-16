@@ -1,0 +1,5 @@
+# Code shared by the affected and release packages
+
+[tasks]
+typecheck = { extends = "package-typecheck" }
+verify = { extends = "package-tests", env = { SUITE = "shared" } }

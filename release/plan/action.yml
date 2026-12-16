@@ -35,4 +35,4 @@ outputs:
 
 runs:
   using: node24
-  main: ../../dist/release-plan.js
+  main: ../dist/plan.js

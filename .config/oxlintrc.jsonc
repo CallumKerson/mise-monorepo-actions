@@ -10,7 +10,7 @@
     "es2024": true,
     "node": true
   },
-  "ignorePatterns": ["dist/**"],
+  "ignorePatterns": ["*/dist/**"],
   "options": {
     "typeAware": true
   },
@@ -41,7 +41,7 @@
     "import/consistent-type-specifier-style": "off",
     "import/no-named-export": "off",
     "import/no-nodejs-modules": "off",
-    // Shared code lives in src/, which each action imports from its own folder
+    // Shared code lives in shared/, which each action imports from its own folder
     "import/no-relative-parent-imports": "off",
     "import/prefer-default-export": "off",
     "no-magic-numbers": ["error", { "ignore": [0, 1, -1] }],

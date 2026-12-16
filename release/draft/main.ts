@@ -10,11 +10,11 @@ import {
   createTag,
   draftRelease,
   findMergedRelease
-} from '../../src/release-pull-requests.js'
-import { type Package, readPackages } from '../../src/packages.js'
+} from '../release-pull-requests.js'
+import { type Package, readPackages } from '../packages.js'
 import { getInput, info, setFailed, setOutput } from '@actions/core'
-import { checkMise } from '../../src/mise.js'
-import { readWorkspace } from '../../src/workspace.js'
+import { checkMise } from '../../shared/mise.js'
+import { readWorkspace } from '../../shared/workspace.js'
 
 /** A draft release, as the `releases` output lists it */
 interface DraftedRelease {

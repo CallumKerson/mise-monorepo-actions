@@ -1,0 +1,171 @@
+import {
+  type Monorepo,
+  createMonorepo
+} from '../../shared/__fixtures__/monorepo.js'
+import { describe, expect, it, vi } from 'vitest'
+import { execFile } from 'node:child_process'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import { readFile } from 'node:fs/promises'
+
+vi.setConfig({ testTimeout: 30_000 })
+
+const exec = promisify(execFile)
+const script = path.resolve(import.meta.dirname, '../tasks/release.py')
+const config = ['next-version', 'prepare-release']
+  .map((task) =>
+    [
+      `[tasks.${task}]`,
+      `file = ${JSON.stringify(script)}`,
+      'tools = { git-cliff = "2.14.2" }',
+      `env = { RELEASE_TASK = "${task}" }`,
+      ''
+    ].join('\n')
+  )
+  .join('\n')
+
+const runTask =
+  (repo: Monorepo, project: string) =>
+  async (
+    task: string,
+    inputs: Record<string, string> = {}
+  ): Promise<string> => {
+    const name = path.basename(project)
+    const { stdout } = await exec('mise', ['run', `//${project}:${task}`], {
+      cwd: path.join(repo.dir, project),
+      env: {
+        ...process.env,
+        RELEASE_NAME: name,
+        RELEASE_PATHS: project,
+        RELEASE_TAG_PATTERN: `^${name}-v[0-9]`,
+        ...inputs
+      }
+    })
+    return stdout.trim()
+  }
+
+describe('default release tasks', () => {
+  it('releases a new package at 0.1.0 and writes its notes and version file', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({ 'web/mise.toml': config })
+    await repo.commit({ 'web/a.txt': 'feature' }, 'feat: add a page')
+
+    await expect(runTask(repo, 'web')('next-version')).resolves.toBe('0.1.0')
+
+    const notes = await runTask(repo, 'web')('prepare-release', {
+      RELEASE_TAG: 'web-v0.1.0',
+      RELEASE_VERSION: '0.1.0'
+    })
+
+    expect(notes).toContain('## web-v0.1.0')
+    expect(notes).toContain('- add a page')
+    await expect(
+      readFile(path.join(repo.dir, 'web/VERSION'), 'utf8')
+    ).resolves.toBe('0.1.0\n')
+    await expect(
+      readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
+    ).resolves.toContain(notes)
+  })
+
+  it('skips non-release commits and limits library changes to dependants', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({
+      'api/mise.toml': config,
+      'lib/a.txt': '',
+      'web/mise.toml': config
+    })
+    await repo.git('tag', 'web-v0.1.0')
+    await repo.git('tag', 'api-v0.1.0')
+    await repo.commit({ 'web/README.md': 'Docs' }, 'docs: explain setup')
+    const nextWeb = async (): Promise<string> =>
+      runTask(repo, 'web')('next-version', { RELEASE_PATHS: '["web","lib"]' })
+
+    await expect(nextWeb()).resolves.toBe('')
+
+    await repo.commit(
+      { 'lib/a.txt': 'breaking change' },
+      'feat!: remove old API'
+    )
+
+    await expect(nextWeb()).resolves.toBe('0.2.0')
+    await expect(runTask(repo, 'api')('next-version')).resolves.toBe('')
+  })
+
+  it.each([
+    {
+      file: 'pyproject.toml',
+      lock: 'version = 1\n[[package]]\nname = "web"\nversion = "1.0.0"\nsource = { virtual = "web" }\n',
+      lockfile: 'uv.lock',
+      manifest: '[project]\nname = "web"\nversion = "1.0.0"\n'
+    },
+    {
+      file: 'Cargo.toml',
+      lock: 'version = 4\n[[package]]\nname = "web"\nversion = "1.0.0"\n',
+      lockfile: 'Cargo.lock',
+      manifest: '[package]\nname = "web"\nversion = "1.0.0"\n'
+    },
+    {
+      file: 'package.json',
+      lock: '{ "lockfileVersion": 3, "packages": { "web": { "name": "web", "version": "1.0.0" } } }\n',
+      lockfile: 'package-lock.json',
+      manifest: '{ "name": "web", "version": "1.0.0" }\n'
+    }
+  ])(
+    'updates $file and its workspace entry in $lockfile',
+    async ({ file, lock, lockfile, manifest }) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        [lockfile]: lock,
+        [`web/${file}`]: manifest,
+        'web/CHANGELOG.md': '# Changelog\n\n## web-v1.0.0\n\nOld notes\n',
+        'web/mise.toml': config
+      })
+      await repo.git('tag', 'web-v1.0.0')
+      await repo.commit({ 'web/a.txt': 'fix' }, 'fix: repair a page')
+      const notes = await runTask(repo, 'web')('prepare-release', {
+        RELEASE_TAG: 'web-v1.0.1',
+        RELEASE_VERSION: '1.0.1'
+      })
+
+      await expect(
+        readFile(path.join(repo.dir, 'web', file), 'utf8')
+      ).resolves.toContain('"1.0.1"')
+      await expect(
+        readFile(path.join(repo.dir, lockfile), 'utf8')
+      ).resolves.toContain('"1.0.1"')
+      await expect(
+        readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
+      ).resolves.toBe(`# Changelog\n\n${notes}\n\n## web-v1.0.0\n\nOld notes\n`)
+    }
+  )
+
+  it('accepts extra repository paths and a package-local cliff config', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({
+      'web/custom.toml':
+        '[changelog]\nbody = "Custom notes for {{ version }}"\n[bump]\ninitial_tag = "1.0.0"\n',
+      'web/mise.toml': config
+    })
+    await repo.commit({ 'package.json': '{}' }, 'fix: update dependencies')
+    const env = {
+      RELEASE_CLIFF_CONFIG: 'custom.toml',
+      RELEASE_EXTRA_PATHS: '["package.json"]'
+    }
+
+    await expect(runTask(repo, 'web')('next-version')).resolves.toBe('')
+    await expect(runTask(repo, 'web')('next-version', env)).resolves.toBe(
+      '1.0.0'
+    )
+    await expect(
+      runTask(repo, 'web')('prepare-release', {
+        ...env,
+        RELEASE_TAG: 'web-v1.0.0',
+        RELEASE_VERSION: '1.0.0'
+      })
+    ).resolves.toBe('Custom notes for web-v1.0.0')
+  })
+})

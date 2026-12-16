@@ -3,10 +3,11 @@ monorepo_root = true
 [monorepo]
 # One root mise.lock for every project
 lockfile = true
-config_roots = ["affected", "release", "src"]
+config_roots = ["affected", "release", "shared"]
+affected_ignore = ["/*.md", "docs/**", "LICENSE"]
 
 # The actions' packages. Each holds its actions' own source next to their
-# action.yml files; both depend on the shared code in src/, so a change there
+# action.yml files; both depend on the shared code in shared/, so a change there
 # releases both.
 [monorepo.projects."custom:affected"]
 root = "affected"
@@ -17,7 +18,7 @@ root = "release"
 depends_add = ["custom:shared"]
 
 [monorepo.projects."custom:shared"]
-root = "src"
+root = "shared"
 
 [tools]
 "aqua:owenlamont/ryl" = "0.29.0"
@@ -57,6 +58,16 @@ run = "hk fix --no-fail-fast"
 [tasks.fix-all]
 run = "hk fix --all --no-fail-fast"
 
+[tasks.lint]
+description = "Runs hk's checks on the files changed since --base, or on every file"
+usage = 'flag "--base <ref>" help="Check only the files changed since this revision"'
+run = """
+if [ -n "${usage_base:-}" ]; then
+  exec hk check --no-fail-fast --from-ref "$usage_base" --to-ref HEAD
+fi
+exec hk check --no-fail-fast --all
+"""
+
 [tasks.typecheck]
 description = "Type checks the source and tests"
 run = "pnpm exec tsc --noEmit"
@@ -68,5 +79,30 @@ tools = { git-cliff = "2.14.2" }
 run = "pnpm exec vitest run --config .config/vitest.config.ts"
 
 [tasks.build]
-description = "Bundles every action into dist/"
+description = "Bundles each package's actions into its dist/"
 run = "pnpm exec tsdown"
+
+[tasks."test:affected"]
+run = 'mise -E ci run --affected --affected-base "${TEST_BASE:-origin/main}" verify'
+
+# Each package type checks its own folder and everything it imports. The root
+# vitest and tsdown configs have no job of their own, so shared/tsconfig.json
+# includes them: CI selects shared whenever they change.
+[task_templates.package-typecheck]
+run = "pnpm exec tsc --noEmit -p ."
+
+[task_templates.package-tests]
+depends = ["typecheck"]
+run = 'cd .. && pnpm exec vitest run --config .config/vitest.config.ts --project "$SUITE"'
+
+# These local templates avoid requiring a release tag for the first release.
+# Both release projects are one directory below the repository root.
+[task_templates.self-next-version]
+file = "../release/tasks/release.py"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "next-version" }
+
+[task_templates.self-prepare-release]
+file = "../release/tasks/release.py"
+tools = { git-cliff = "2.14.2" }
+env = { RELEASE_TASK = "prepare-release" }

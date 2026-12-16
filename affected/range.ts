@@ -2,7 +2,8 @@
  * What a run compares: the base revision the event's changes are measured
  * from, or a full run, and the files the event itself changed
  */
-import { allFiles, commitOf, filesChangedSince, mergeBase } from '../src/git.js'
+import { allFiles, filesChangedSince, mergeBase } from './git.js'
+import { commitOf } from '../shared/git.js'
 import { readFile } from 'node:fs/promises'
 
 interface Range {

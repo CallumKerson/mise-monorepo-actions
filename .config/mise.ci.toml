@@ -1,0 +1,12 @@
+# Root tooling affects all three projects. Keep this edge out of release
+# discovery, where a dependency on "." would include the entire repository.
+[monorepo.projects."custom:shared"]
+root = "shared"
+depends_add = ["node:mise-monorepo-actions"]
+
+# The root's gate in CI: every file through hk. Linter configs and tool
+# versions are root files, so a change to one plans this job; the lint job
+# checks only the changed files.
+[tasks.verify]
+description = "Runs hk's checks on every file"
+run = "hk check --all --no-fail-fast"
