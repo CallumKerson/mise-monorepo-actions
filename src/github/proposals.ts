@@ -15,12 +15,71 @@ import type { FileChanges } from '../git.js'
 import type { Package } from '../packages.js'
 import { createHash } from 'node:crypto'
 
-/** HTTP statuses from 400 up to 500 are client errors */
-const firstClientError = 400
-const firstServerError = 500
-
-/** The status GitHub gives when the token lacks a permission */
+const unauthorised = 401
 const forbidden = 403
+const conflict = 409
+const unprocessable = 422
+const tooManyRequests = 429
+
+const isRateLimited = (
+  status: number,
+  message: string,
+  error: unknown
+): boolean => {
+  const { response } = error as {
+    response?: { headers: Record<string, string> }
+  }
+  const headers = response?.headers ?? {}
+  return (
+    status === tooManyRequests ||
+    (status === forbidden &&
+      ('retry-after' in headers ||
+        headers['x-ratelimit-remaining'] === '0' ||
+        /rate limit|abuse detection/iu.test(message)))
+  )
+}
+
+/** A hint for a known branch refusal, or null for an unexpected error. */
+const refusalHint = (status: number, message: string): string | null => {
+  if (
+    status === forbidden &&
+    /resource not accessible|write access.*(?:required|not granted)/iu.test(
+      message
+    )
+  ) {
+    return ' (the token may lack contents write permission)'
+  }
+  const protectedBranch =
+    [forbidden, conflict, unprocessable].includes(status) &&
+    /protected (?:ref|branch)|repository rule violations|GH006|GH013|cannot force-push/iu.test(
+      message
+    )
+  return protectedBranch ? '' : null
+}
+
+/** Classifies errors from a forced ref update, where only known refusals can skip. */
+const resetError = (branch: string, error: unknown): Error => {
+  const status = statusOf(error)
+  const message = error instanceof Error ? error.message : String(error)
+  const detail = `GitHub could not reset ${branch}${status === 0 ? '' : ` (HTTP ${status})`}: ${message}`
+  if (isRateLimited(status, message, error)) {
+    return new Error(`${detail}. Retry after GitHub's API rate limit resets.`, {
+      cause: error
+    })
+  }
+  const hint = refusalHint(status, message)
+  if (hint !== null) {
+    return new SkipReleaseError(
+      `GitHub refused to reset ${branch}: ${message}${hint}; the next push retries it`,
+      { cause: error }
+    )
+  }
+  const suffix =
+    status === unauthorised
+      ? '. Check that the release token is valid and has not expired.'
+      : ''
+  return new Error(detail + suffix, { cause: error })
+}
 
 /**
  * Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
@@ -39,20 +98,7 @@ const forceBranch = async (
       sha
     })
   } catch (error: unknown) {
-    const status = statusOf(error)
-    // A 4xx is GitHub refusing the move, not failing to answer
-    if (status >= firstClientError && status < firstServerError) {
-      const { message } = error as Error
-      const hint =
-        status === forbidden
-          ? ' (the token may lack contents write permission)'
-          : ''
-      throw new SkipReleaseError(
-        `GitHub refused to reset ${branch}: ${message}${hint}; the next push retries it`,
-        { cause: error }
-      )
-    }
-    throw error
+    throw resetError(branch, error)
   }
 }
 

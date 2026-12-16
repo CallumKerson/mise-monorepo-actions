@@ -86,6 +86,12 @@ interface FakeRepository {
   releases: FakeRelease[]
   /** Branches, such as `release/web`, that rules stop anyone moving */
   protectedBranches: Set<string>
+  /** A response injected before a release branch ref update. */
+  refUpdateFailure?: {
+    status: number
+    message: string
+    headers?: Record<string, string>
+  }
   /** Whether the token lacks contents write permission, so no ref moves */
   readOnly: boolean
 }
@@ -384,6 +390,10 @@ const createRef: Handler = (repository, { body }) => {
  * protected branch, and any branch when the token is read-only.
  */
 const updateRef: Handler = (repository, { body, params }) => {
+  if (repository.refUpdateFailure) {
+    const { headers, message, status } = repository.refUpdateFailure
+    return { ...failure(status, message), ...(headers && { headers }) }
+  }
   const { force = false, sha } = body as { force?: boolean; sha: string }
   const name = params.ref ?? ''
   const current = repository.refs.get(name)
