@@ -1,10 +1,49 @@
+monorepo_root = true
+
+[monorepo]
+# One root mise.lock for every project
+lockfile = true
+config_roots = ["affected", "release", "src"]
+
+# The actions' packages. Each holds its actions' own source next to their
+# action.yml files; both depend on the shared code in src/, so a change there
+# releases both.
+[monorepo.projects."custom:affected"]
+root = "affected"
+depends_add = ["custom:shared"]
+
+[monorepo.projects."custom:release"]
+root = "release"
+depends_add = ["custom:shared"]
+
+[monorepo.projects."custom:shared"]
+root = "src"
+
 [tools]
 "aqua:owenlamont/ryl" = "0.29.0"
 hk = "2.16.0"
+jactionlint = "2.7.1"
 jq = "1.8.2"
+node = "24.24.0"
+"npm:oxlint" = "1.97.0"
+# oxlint runs tsgolint for its type-aware rules
+"npm:oxlint-tsgolint" = "7.0.2009"
+oxfmt = "0.82.0"
+pnpm = "12.29.0"
 rumdl = "0.3.2"
+# jactionlint runs shellcheck over workflow run: scripts
+shellcheck = "0.12.0"
 tombi = "1.11.1"
 typos = "1.52.1"
+
+[settings]
+# [deps] and the monorepo project graph are experimental
+experimental = true
+
+# Installs node_modules before `mise run` whenever package.json or
+# pnpm-lock.yaml change
+[deps.pnpm]
+auto = true
 
 [tasks.check]
 run = "hk check --no-fail-fast"
@@ -17,3 +56,16 @@ run = "hk fix --no-fail-fast"
 
 [tasks.fix-all]
 run = "hk fix --all --no-fail-fast"
+
+[tasks.typecheck]
+description = "Type checks the source and tests"
+run = "pnpm exec tsc --noEmit"
+
+[tasks.test]
+description = "Type checks, then runs the tests against real git and mise"
+depends = ["typecheck"]
+run = "pnpm exec vitest run --config .config/vitest.config.ts"
+
+[tasks.build]
+description = "Bundles every action into dist/"
+run = "pnpm exec tsdown"

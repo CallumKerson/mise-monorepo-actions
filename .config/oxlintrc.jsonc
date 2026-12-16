@@ -1,0 +1,59 @@
+{
+  "categories": {
+    "correctness": "error",
+    "perf": "error",
+    "restriction": "error",
+    "style": "error",
+    "suspicious": "error"
+  },
+  "env": {
+    "es2024": true,
+    "node": true
+  },
+  "ignorePatterns": ["dist/**"],
+  "options": {
+    "typeAware": true
+  },
+  "overrides": [
+    {
+      "files": ["**/__tests__/**", "**/__fixtures__/**", "**/vitest.config.ts"],
+      "plugins": ["vitest"],
+      "rules": {
+        "import/no-namespace": "off",
+        "import/no-relative-parent-imports": "off",
+        "max-statements": "off",
+        "no-await-in-loop": "off",
+        "no-magic-numbers": "off",
+        "no-undefined": "off",
+        // Conflicts with vitest/prefer-importing-vitest-globals
+        "vitest/no-importing-vitest-globals": "off"
+      }
+    },
+    {
+      "files": ["**/vitest.config.ts", "**/tsdown.config.ts"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    }
+  ],
+  "plugins": ["typescript", "import", "node"],
+  "rules": {
+    // Conflicts with no-duplicate-imports
+    "import/consistent-type-specifier-style": "off",
+    "import/no-named-export": "off",
+    "import/no-nodejs-modules": "off",
+    // Shared code lives in src/, which each action imports from its own folder
+    "import/no-relative-parent-imports": "off",
+    "import/prefer-default-export": "off",
+    "no-magic-numbers": ["error", { "ignore": [0, 1, -1] }],
+    // Ternaries read better than an if for a choice between two values
+    "no-ternary": "off",
+    // Actions are ES modules that nothing loads with require()
+    "node/no-top-level-await": "off",
+    "node/no-process-env": "off",
+    // With functions as consts, this would merge each module into one const
+    "one-var": "off",
+    // JSON from mise and git is trusted to have the shape its docs give
+    "typescript/no-unsafe-type-assertion": "off"
+  }
+}

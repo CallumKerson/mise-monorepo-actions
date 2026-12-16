@@ -1,3 +1,10 @@
 # Linter caches
 .rumdl_cache/
 .ryl_cache/
+
+# Dependencies
+node_modules/
+
+# Local files
+*.local.*
+.DS_Store

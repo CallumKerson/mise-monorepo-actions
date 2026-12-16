@@ -3,20 +3,34 @@ import "hk:/Builtins.pkl"
 
 min_hk_version = "2.12.0"
 
-// mise verifies its lockfile by digest, so formatting it breaks `mise install --locked`
-exclude = List(".config/mise.lock")
+// mise verifies its lockfile and sidecar locks by digest, so formatting them
+// breaks `mise install --locked`. pnpm writes pnpm-lock.yaml.
+exclude = List(".config/mise.lock", ".config/mise/locks", "pnpm-lock.yaml")
 
 // Shared by the implicit `check`, `fix`, and `pre-commit` hooks
 steps {
   ["check_merge_conflict"] = Builtins.check_merge_conflict
   ["detect_private_key"] = Builtins.detect_private_key
   ["fix_smart_quotes"] = Builtins.fix_smart_quotes
+  ["jactionlint"] = Builtins.jactionlint
   // Formats JSON with sorted keys, so edits by hand or by tools always land in
   // the same order
   ["json"] = Builtins.jq
   ["newlines"] = Builtins.newlines
+  ["oxfmt"] = (Builtins.oxfmt) {
+    // Only code: jq formats JSON, and rumdl, tombi and ryl the rest
+    glob = List("**/*.ts", "**/*.js")
+    check = "oxfmt -c .config/oxfmtrc.json --no-error-on-unmatched-pattern --check {{ files }}"
+    check_list_files = "oxfmt -c .config/oxfmtrc.json --no-error-on-unmatched-pattern --list-different {{ files }}"
+    fix = "oxfmt -c .config/oxfmtrc.json --no-error-on-unmatched-pattern --write {{ files }}"
+  }
+  ["oxlint"] = (Builtins.ox_lint) {
+    check = "oxlint -c .config/oxlintrc.jsonc --deny-warnings {{ files }}"
+    fix = "oxlint -c .config/oxlintrc.jsonc --deny-warnings --fix {{ files }}"
+  }
   ["rumdl"] = Builtins.rumdl
   ["ryl"] = Builtins.ryl
+  ["shellcheck"] = Builtins.shellcheck
   ["toml"] = Builtins.tombi
   ["toml_format"] = Builtins.tombi_format
   ["trailing_whitespace"] = Builtins.trailing_whitespace
