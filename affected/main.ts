@@ -1,7 +1,9 @@
 /**
  * The affected action: plans CI with one matrix job per affected project
  */
+import { type Plan, type TaskSelection, planRun } from './planner.js'
 import { type Range, chooseRange } from './range.js'
+import { type Workspace, readWorkspace } from '../src/workspace.js'
 import {
   getBooleanInput,
   getInput,
@@ -9,43 +11,63 @@ import {
   setFailed,
   setOutput
 } from '@actions/core'
+import { checkCoverage } from './coverage.js'
 import { checkPreconditions } from './preconditions.js'
-import { planRun } from './planner.js'
-import { readWorkspace } from '../src/workspace.js'
+import { writeSummary } from './summary.js'
 
 /**
- * The `tasks` input's task names, gate task first, each once; `test` when the
- * input is blank
+ * The `tasks` input's task names, each once: the first is the gate task, `test`
+ * when the input is blank
  */
-const readTaskNames = (): string[] => {
+const readTasks = (): TaskSelection => {
   const names = getInput('tasks').trim().split(/\s+/u).filter(Boolean)
-  return names.length > 0 ? [...new Set(names)] : ['test']
+  const [gate = 'test', ...extras] = [...new Set(names)]
+  return { extras, gate }
 }
 
-/** Logs what the run compares, and why */
-const describeRange = (range: Range): void => {
-  info(
-    range.base === ''
-      ? `Full run: every project counts as changed, as ${range.reason}`
-      : `Comparing with ${range.base}, ${range.reason}`
-  )
+/** What the run compares, and why */
+const describeRange = (range: Range): string =>
+  range.base === ''
+    ? `Full run: every project counts as changed, as ${range.reason}`
+    : `Comparing with ${range.base}, ${range.reason}`
+
+/** Sets the outputs for a run that compares `range` and runs `matrix` */
+const setOutputs = (range: Range, { matrix }: Plan): void => {
+  setOutput('matrix', matrix)
+  setOutput('any', matrix.include.length > 0)
+  setOutput('base', range.base)
+  setOutput('changed-files', range.changedFiles)
+}
+
+/**
+ * Reads the monorepo at `dir`, failing when a project has no `gateTask`
+ * unless require-task is false
+ */
+const readCheckedWorkspace = async (
+  dir: string,
+  gateTask: string
+): Promise<Workspace> => {
+  const workspace = await readWorkspace(dir)
+  if (getBooleanInput('require-task')) {
+    checkCoverage(workspace, gateTask)
+  }
+  return workspace
 }
 
 /** Plans the run for the monorepo at `dir` and sets the outputs */
 const planAndOutput = async (dir: string): Promise<void> => {
-  const [gateTask = 'test'] = readTaskNames()
+  const tasks = readTasks()
   await checkPreconditions(dir)
   const range = await chooseRange(dir, {
     base: getInput('base'),
     full: getBooleanInput('full')
   })
-  describeRange(range)
-  const workspace = await readWorkspace(dir)
-  const { matrix } = await planRun(workspace, gateTask, range.base)
-  setOutput('matrix', matrix)
-  setOutput('any', matrix.include.length > 0)
-  setOutput('base', range.base)
-  setOutput('changed-files', range.changedFiles)
+  const rangeText = describeRange(range)
+  info(rangeText)
+  const workspace = await readCheckedWorkspace(dir, tasks.gate)
+  const result = await planRun(workspace, tasks, range.base)
+  setOutputs(range, result)
+  await writeSummary(rangeText, result, range.base === '')
 }
 
 const run = async (): Promise<void> => {

@@ -9,9 +9,18 @@ are mise projects with mise tasks.
 
 **Gate task**:
 The task that is a project's whole CI check, composed with `depends`. Every
-project needs one, unless another project depends on it or it is a `custom:`
-project; the `affected` coverage check enforces this, and can be turned off.
-A folder that is no project can hold one too.
+project needs one, unless a project with one depends on it or it is a
+`custom:` project; the `affected` coverage check enforces this, and can be
+turned off. A folder that is no project can hold one too.
+
+**Extra task**:
+A task named after the gate task in `affected`'s `tasks` input, such as
+`artefacts`. A matrix entry runs it with the gate task when its folder defines
+it; a folder with only extra tasks gets no entry.
+
+**Project key**:
+A matrix entry's folder with `/` as `:`, such as `apps:web`, safe as one
+segment of a cache key.
 
 **Full run**:
 A plan that selects every project, and every folder with a selected task, as

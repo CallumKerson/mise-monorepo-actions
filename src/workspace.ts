@@ -11,16 +11,31 @@ interface Project {
   root: string
   /** The project's tasks' short names, such as `test` */
   tasks: string[]
+  /** The IDs of the projects it depends on directly */
+  dependencies: string[]
+}
+
+/** A task in a folder that mise loads config from but that is no project */
+interface ProjectlessTask {
+  /** The folder, relative to the monorepo's root; `.` for the root */
+  folder: string
+  /** The task's short name, such as `test` */
+  task: string
 }
 
 interface Workspace {
   /** The monorepo's root */
   dir: string
   projects: Project[]
+  /**
+   * Tasks that belong to no project. `--affected` selects them when their
+   * folder changes, as tasks owned by no project
+   */
+  projectlessTasks: ProjectlessTask[]
 }
 
 interface GraphJson {
-  projects: { id: string; root: string }[]
+  projects: { id: string; root: string; dependencies: string[] }[]
 }
 
 interface TaskJson {
@@ -56,12 +71,17 @@ const readWorkspace = async (dir: string): Promise<Workspace> => {
     (task) => task.folder
   )
   const projects = graph.projects.map((project) => ({
+    dependencies: project.dependencies,
     id: project.id,
     root: project.root,
     tasks: (tasksByFolder.get(project.root) ?? []).map((task) => task.task)
   }))
-  return { dir, projects }
+  const roots = new Set(projects.map((project) => project.root))
+  const projectlessTasks = [...tasksByFolder]
+    .filter(([folder]) => !roots.has(folder))
+    .flatMap(([, projectless]) => projectless)
+  return { dir, projectlessTasks, projects }
 }
 
 export { readWorkspace, splitTaskName }
-export type { Project, Workspace }
+export type { Project, ProjectlessTask, Workspace }
