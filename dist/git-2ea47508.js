@@ -69,8 +69,8 @@ const commitOf = async (dir, revision) => {
 		return "";
 	}
 };
-/** The files that differ between `base` and HEAD, sorted */
-const filesChangedSince = async (dir, base) => paths(dir, "diff", "--name-only", base, "HEAD");
+/** The paths that differ between `base` and HEAD, including both sides of renames. */
+const filesChangedSince = async (dir, base) => paths(dir, "diff", "--name-only", "--no-renames", base, "HEAD");
 /** Every file in HEAD, sorted */
 const allFiles = async (dir) => paths(dir, "ls-tree", "-r", "--name-only", "HEAD");
 /** Whether the clone in `dir` is shallow */

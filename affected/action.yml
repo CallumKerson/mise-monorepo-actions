@@ -60,7 +60,7 @@ outputs:
     description: >-
       The event's changes, as a JSON array of paths: a pull request's diff from
       its merge base, a push's diff from `before` when that commit is in the
-      clone, otherwise every file
+      clone, otherwise every file. A rename includes both the old and new paths
   languages:
     description: >-
       The CodeQL languages of the changed files' source code, as a JSON array

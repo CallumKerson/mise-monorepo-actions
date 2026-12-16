@@ -82,11 +82,12 @@ const commitOf = async (dir: string, revision: string): Promise<string> => {
   }
 }
 
-/** The files that differ between `base` and HEAD, sorted */
+/** The paths that differ between `base` and HEAD, including both sides of renames. */
 const filesChangedSince = async (
   dir: string,
   base: string
-): Promise<string[]> => paths(dir, 'diff', '--name-only', base, 'HEAD')
+): Promise<string[]> =>
+  paths(dir, 'diff', '--name-only', '--no-renames', base, 'HEAD')
 
 /** Every file in HEAD, sorted */
 const allFiles = async (dir: string): Promise<string[]> =>
