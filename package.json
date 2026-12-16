@@ -1,7 +1,8 @@
 {
   "author": "Callum Kerson",
   "dependencies": {
-    "@actions/core": "^3.0.1"
+    "@actions/core": "^3.0.1",
+    "smol-toml": "^1.9.1"
   },
   "description": "GitHub Actions for monorepos that use mise tasks",
   "devDependencies": {

@@ -39,6 +39,9 @@ const selected = (): { project: string; tasks: string }[] =>
 const changedFiles = (): unknown =>
   JSON.parse(action().outputs['changed-files'] ?? 'null')
 
+const languages = (): unknown =>
+  JSON.parse(action().outputs.languages ?? 'null')
+
 /**
  * Files for a pnpm monorepo whose projects mise finds from each folder's
  * package.json, so they are `node:` projects, not `custom:` ones. `packages`
@@ -925,6 +928,141 @@ describe('affected', () => {
       ])
     }
   )
+
+  describe('languages', () => {
+    it("names the CodeQL languages of a pull request's changes", async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await repo.commit({ 'apps/cli/main.go': 'package main\n' })
+      await pullRequest(repo)
+      await repo.commit({
+        'apps/cli/tool.py': 'pass\n',
+        'apps/web/App.tsx': 'export {}\n',
+        'apps/web/index.mjs': 'export {}\n'
+      })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(languages()).toStrictEqual(['javascript-typescript', 'python'])
+    })
+
+    it.each([
+      '.github/workflows/ci.yaml',
+      '.github/workflows/release.yml',
+      '.github/actions/setup/action.yml',
+      'affected/action.yaml'
+    ])('includes actions when %s changes', async (file) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await pullRequest(repo)
+      await repo.commit({ [file]: 'name: x\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(languages()).toStrictEqual(['actions'])
+    })
+
+    it('names none for manifests, config, lockfiles and docs', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await pullRequest(repo)
+      await repo.commit({
+        '.github/renovate.yaml': 'x: 1\n',
+        'Cargo.lock': '\n',
+        'apps/web/mise.toml': tasks('test', 'lint'),
+        'apps/web/package.json': '{}\n',
+        'docs/README.md': '# Docs\n'
+      })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(languages()).toStrictEqual([])
+    })
+
+    it("names a push's languages from its changes since before", async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/main.go': 'package main\n',
+        'apps/web/mise.toml': tasks('test')
+      })
+      const before = await repo.git('rev-parse', 'HEAD')
+      await repo.commit({ 'apps/web/lib.rs': '\n' })
+      await repo.event('push', { before })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(languages()).toStrictEqual(['rust'])
+    })
+  })
+
+  describe('disable-tools', () => {
+    it('lists the tools from the file disable-tools-file names', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        '.config/lint.toml': [
+          '[tools]',
+          'ruff = { version = "0.17.6", lazy = true }',
+          '"aqua:oxc-project/oxc/oxfmt" = "0.79.0"',
+          'typos = "1.53.0"',
+          ''
+        ].join('\n'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      await setUpAction('affected', {
+        'disable-tools-file': '.config/lint.toml',
+        full: 'true'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs['disable-tools']).toBe(
+        'ruff,aqua:oxc-project/oxc/oxfmt,typos'
+      )
+    })
+
+    it('is empty when no file is named', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs['disable-tools']).toBe('')
+    })
+
+    it('fails when the named file is not in the checkout', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await setUpAction('affected', {
+        'disable-tools-file': '.config/lint.toml',
+        full: 'true'
+      })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'The disable-tools-file input, .config/lint.toml, is no file in the checkout'
+      )
+    })
+  })
 
   describe('fails naming the fix', () => {
     it('when mise is not on PATH', async () => {

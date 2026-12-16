@@ -28,6 +28,12 @@ inputs:
       `custom:` project or another project depends on it
     required: false
     default: 'true'
+  disable-tools-file:
+    description: >-
+      A mise config file, relative to the workspace, whose tools the test jobs
+      can do without, such as one holding only the linters. Empty by default
+    required: false
+    default: ''
 
 outputs:
   matrix:
@@ -51,6 +57,16 @@ outputs:
       The event's changes, as a JSON array of paths: a pull request's diff from
       its merge base, a push's diff from `before` when that commit is in the
       clone, otherwise every file
+  languages:
+    description: >-
+      The CodeQL languages of the changed files' source code, as a JSON array
+      of names the CodeQL action's `languages` input takes, such as
+      `["actions", "javascript-typescript"]`. `actions` is there when a
+      workflow or an `action.yml` changed
+  disable-tools:
+    description: >-
+      The tools in `disable-tools-file`, comma-separated for
+      `MISE_DISABLE_TOOLS`. Empty when no file is named
 
 runs:
   using: node24
