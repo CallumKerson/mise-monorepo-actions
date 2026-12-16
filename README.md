@@ -15,6 +15,111 @@ pin 2026.12.8 or later. Each of those actions checks the version before it
 does anything else, and fails naming the fix when mise is missing or too old.
 `release/publish` runs no mise, so it needs none.
 
+## Affected CI
+
+Put this workflow in `.github/workflows/affected.yml`. Set `AFFECTED_SHA` to
+the full commit SHA of the affected release you use and put its version in
+the comment. This example uses `test` as the gate and `artefacts` as an optional
+extra.
+
+```yaml
+name: Affected CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      any: ${{ steps.plan.outputs.any }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      disable-tools: ${{ steps.plan.outputs.disable-tools }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          version: '2026.12.8'
+      - id: plan
+        uses: CallumKerson/mise-monorepo-actions/affected@AFFECTED_SHA  # affected-v0.1.0
+        with:
+          tasks: test artefacts
+          # Optional if this file lists tools no test job needs:
+          # disable-tools-file: .config/mise/linters.toml
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    name: Test ${{ matrix.project-key }} (${{ matrix.ecosystems || 'custom' }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      MISE_DISABLE_TOOLS: ${{ needs.plan.outputs.disable-tools }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          version: '2026.12.8'
+      - name: Run selected tasks
+        env:
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          args=()
+          while [[ "$TASKS" == *' ::: '* ]]; do
+            args+=("${TASKS%% ::: *}" :::)
+            TASKS="${TASKS#* ::: }"
+          done
+          mise run "${args[@]}" "$TASKS"
+```
+
+For example, `apps/web/mise.toml` can contain both tasks:
+
+```toml
+[tasks.test]
+run = "echo test web"
+
+[tasks.artefacts]
+depends = ["test"]
+run = "echo build web"
+```
+
+Give `apps/api/mise.toml` only a `test` task. A full run selects both folders.
+Mise runs web's test and artefacts together, so their shared dependency runs
+once in that job. The API job runs just its test. An extra defined in a folder
+without a gate cannot create a job by itself. A surviving job can cover
+another folder's gate through a task dependency. If no job is needed, the
+planner returns `any=false` and `{"include":[]}`.
+
+By default the coverage check requires a gate on each project, except
+`custom:` projects and projects a gated project depends on. Set
+`require-task: false` to turn off that check. Folders outside the project graph
+can still get a job if mise selects their gate. The `project-key` output uses
+`:` in place of `/`, for example `apps:web`. The `ecosystems` output describes
+the ecosystems of the projects a job's tasks run in. Both can help name jobs
+or cache entries. `disable-tools-file` lists tools to omit from the job's mise
+installation and is optional.
+
+On pull requests the planner compares against the merge base with the target
+branch, falling back to a full run when that base is unavailable. Pushes,
+schedules and manual runs plan every affected folder as if every file had
+changed. A `base` input overrides the planning revision, and `full: true`
+takes precedence over even an explicit base. The `changed-files` and
+`languages` outputs always describe the event. They use the merge base on
+pull requests and the `before` commit on pushes when available, including
+both paths of renames. When no event base is available, they use the full tree.
+
 ## Releases
 
 `release/draft` tags each merged release pull request and drafts its
