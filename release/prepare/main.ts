@@ -22,7 +22,7 @@ import {
   type ReleaseTaskSettings,
   runReleaseTask
 } from '../../src/release-tasks.js'
-import { commitOf, workingTreeChanges } from '../../src/git.js'
+import { commitOf, isClean, workingTreeChanges } from '../../src/git.js'
 import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
 import { checkMise } from '../../src/mise.js'
 import { readReleaseInputs } from '../settings.js'
@@ -176,6 +176,11 @@ const proposeRelease = async (
       `${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push prepares the release`
     )
     return { operation: 'skipped', pullRequest: null, version }
+  }
+  if (!(await isClean(preparer.settings.dir))) {
+    throw new Error(
+      `${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${preparer.nextVersionTask} leave no staged, unstaged or untracked changes.`
+    )
   }
   const release = await writeRelease(preparer, pkg, { base, version })
   const open = await openPullRequest(github, pkg)

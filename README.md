@@ -55,6 +55,11 @@ must match the default branch's head. Before writing to GitHub, the action
 checks that the default branch and its head still match the ones it prepared
 the release against. A mismatch skips the package with a warning.
 
+Use a clean checkout for each package. If setup or `next-version` leaves
+staged, unstaged or untracked changes, the action fails before running
+`prepare-release`. Git-ignored build output is fine. Keep release edits in
+`prepare-release`, including any updates to a shared lockfile at the root.
+
 Use the same concurrency group in every job that prepares a given package,
 as shown below. This lets one writer finish updating the release branch and
 pull request before another starts.

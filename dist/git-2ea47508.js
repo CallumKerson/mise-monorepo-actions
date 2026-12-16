@@ -75,6 +75,8 @@ const filesChangedSince = async (dir, base) => paths(dir, "diff", "--name-only",
 const allFiles = async (dir) => paths(dir, "ls-tree", "-r", "--name-only", "HEAD");
 /** Whether the clone in `dir` is shallow */
 const isShallow = async (dir) => (await capture("git", ["rev-parse", "--is-shallow-repository"], { cwd: dir })).trim() === "true";
+/** Check the index and working tree even if git normally hides untracked files */
+const isClean = async (dir) => (await paths(dir, "status", "--porcelain", "--untracked-files=normal")).length === 0;
 /**
 * The files in `dir`'s working tree that differ from HEAD, staged or not,
 * plus untracked files git doesn't ignore, sorted by path. A rename is a
@@ -100,4 +102,4 @@ const workingTreeChanges = async (dir) => {
 		deletions: read.filter(({ contents }) => contents === null).map((file) => file.path)
 	};
 };
-export { isShallow as a, fullRunRevisions as i, commitOf as n, mergeBase as o, filesChangedSince as r, workingTreeChanges as s, allFiles as t };
+export { isClean as a, workingTreeChanges as c, fullRunRevisions as i, commitOf as n, isShallow as o, filesChangedSince as r, mergeBase as s, allFiles as t };

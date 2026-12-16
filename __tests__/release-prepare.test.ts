@@ -7,9 +7,9 @@ import { type FakeGitHub, createGitHub } from '../__fixtures__/github.js'
 import { type Monorepo, createMonorepo } from '../__fixtures__/monorepo.js'
 import { action, logged, setUpAction } from '../__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { run } from '../release/prepare/main.js'
-import { writeFile } from 'node:fs/promises'
 
 vi.mock(import('@actions/core'), async () => import('../__fixtures__/core.js'))
 
@@ -50,6 +50,67 @@ const webMonorepo = async (
 }
 
 describe('release/prepare', () => {
+  describe('working tree', () => {
+    it.each(['staged', 'unstaged', 'untracked'])(
+      'preserves %s changes and fails before preparing a release',
+      async (kind) => {
+        expect.hasAssertions()
+
+        const { github, repo } = await webMonorepo()
+        const relative =
+          kind === 'untracked' ? 'unrelated.txt' : 'apps/web/VERSION'
+        const file = path.join(repo.dir, relative)
+        await writeFile(file, 'local work\n')
+        if (kind === 'staged') {
+          await repo.git('add', '--', relative)
+        }
+        await repo.git('config', 'status.showUntrackedFiles', 'no')
+        const before = await repo.git('status', '--porcelain', '-uall', '-z')
+        await setUpAction('release/prepare', {
+          package: 'web',
+          token: 'test-token'
+        })
+
+        await run()
+
+        expect(action().failure).toContain('clean checkout')
+        await expect(readFile(file, 'utf8')).resolves.toBe('local work\n')
+        await expect(
+          repo.git('status', '--porcelain', '-uall', '-z')
+        ).resolves.toBe(before)
+        expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+        expect(github.repository).toMatchObject({
+          commits: new Map(),
+          pullRequests: []
+        })
+      }
+    )
+
+    it('refuses files left by next-version', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo(
+        '1.2.0 && echo note > note.txt'
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toContain('next-version')
+      await expect(repo.git('status', '--porcelain')).resolves.toBe(
+        '?? apps/web/note.txt'
+      )
+      expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+      expect(github.repository).toMatchObject({
+        commits: new Map(),
+        pullRequests: []
+      })
+    })
+  })
+
   describe('with no open release pull request', () => {
     it('skips opening one when the default branch advances during preparation', async () => {
       expect.hasAssertions()
@@ -123,20 +184,23 @@ describe('release/prepare', () => {
       expect(logged('info')).toContain('web: opened pull request #1 for 1.2.0')
     })
 
-    it('commits a staged rename as a deletion and an addition', async () => {
+    it('commits a staged rename and a shared lockfile change alongside ignored build output', async () => {
       expect.hasAssertions()
 
       const repo = await createMonorepo({
+        '.gitignore': 'build.txt\n',
         'apps/web/OLD.md': 'old\n',
         'apps/web/mise.toml': [
           '[tasks.next-version]',
           'run = "echo 1.2.0"',
           '',
           '[tasks.prepare-release]',
-          'run = "git mv OLD.md NEW.md"',
+          'run = "git mv OLD.md NEW.md && echo updated > ../../shared.lock"',
           ''
-        ].join('\n')
+        ].join('\n'),
+        'shared.lock': 'old\n'
       })
+      await writeFile(path.join(repo.dir, 'build.txt'), 'ignored\n')
       const github = await createGitHub()
       github.repository.refs.set(
         'heads/main',
@@ -152,10 +216,13 @@ describe('release/prepare', () => {
       const head = github.repository.refs.get('heads/release/web') ?? ''
 
       expect(action().failure).toBeUndefined()
-      expect(github.repository.commits.get(head)).toMatchObject({
-        additions: { 'apps/web/NEW.md': 'old\n' },
-        deletions: ['apps/web/OLD.md']
+      expect(github.repository.commits.get(head)?.additions).toStrictEqual({
+        'apps/web/NEW.md': 'old\n',
+        'shared.lock': 'updated\n'
       })
+      expect(github.repository.commits.get(head)?.deletions).toStrictEqual([
+        'apps/web/OLD.md'
+      ])
     })
 
     it('resets a release branch left from an earlier release', async () => {

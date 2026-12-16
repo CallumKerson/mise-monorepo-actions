@@ -1,5 +1,5 @@
 import { a as setOutput, d as readWorkspace, f as splitTaskName, i as setFailed, n as getInput, p as capture, r as info, s as summary, t as getBooleanInput } from "./core-f6e0f9fe.js";
-import { a as isShallow, i as fullRunRevisions, n as commitOf, o as mergeBase, r as filesChangedSince, t as allFiles } from "./git-2ea47508.js";
+import { i as fullRunRevisions, n as commitOf, o as isShallow, r as filesChangedSince, s as mergeBase, t as allFiles } from "./git-2ea47508.js";
 import { readFile } from "node:fs/promises";
 import { t as checkMise } from "./mise-5dc9aaa8.js";
 import path from "node:path";

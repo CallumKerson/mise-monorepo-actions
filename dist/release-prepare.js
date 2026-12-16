@@ -1,6 +1,6 @@
 import { _ as readPackages, d as openPullRequest, f as openReleasePullRequest, i as defaultBranchHead, l as holdsRelease, m as updateReleasePullRequest, n as connect, s as findPendingRelease, t as SkipReleaseError, u as isInMergeQueue } from "./release-pull-requests-8e377e85.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-086bf509.js";
-import { n as commitOf, s as workingTreeChanges } from "./git-2ea47508.js";
+import { a as isClean, c as workingTreeChanges, n as commitOf } from "./git-2ea47508.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-f6e0f9fe.js";
 import { t as checkMise } from "./mise-5dc9aaa8.js";
 // release/prepare/main.ts
@@ -133,6 +133,7 @@ const proposeRelease = async (preparer, pkg, version) => {
 			version
 		};
 	}
+	if (!await isClean(preparer.settings.dir)) throw new Error(`${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${preparer.nextVersionTask} leave no staged, unstaged or untracked changes.`);
 	const release = await writeRelease(preparer, pkg, {
 		base,
 		version
