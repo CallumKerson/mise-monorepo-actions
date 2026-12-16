@@ -40,8 +40,8 @@ outputs:
     description: >-
       The job matrix, as JSON: `{"include": [{project, project-key,
       ecosystems, tasks}]}`, one entry per affected folder, project or not,
-      whose gate task no other selected task runs. `tasks` is the folder's gate
-      task and the extra tasks it defines, joined with `:::` for one `mise run`;
+      whose gate task no other job runs. `tasks` is the folder's gate task
+      and the extra tasks it defines, joined with `:::` for one `mise run`;
       `project-key` is the project's folder with `/` as `:`, safe as one cache
       key segment; `ecosystems` names the ecosystems of the projects its tasks
       run in, such as `cargo-node`

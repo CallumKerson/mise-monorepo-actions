@@ -97,6 +97,56 @@ const advanceMain = async (
 }
 
 describe('affected', () => {
+  describe.each(['true', 'false'])('gate dependencies (full=%s)', (full) => {
+    it.each([
+      {
+        docs: '',
+        expected: ['test', 'artefacts'],
+        folder: 'the same folder',
+        web: `${tasks('test', 'artefacts')}depends = ["test"]\n`
+      },
+      {
+        docs: `${tasks('artefacts')}depends = ["//web:test"]\n`,
+        expected: ['test'],
+        folder: 'a folder without a gate',
+        web: tasks('test')
+      }
+    ])(
+      'runs the gate once when an extra in $folder depends on it',
+      async ({ docs, expected, web }) => {
+        expect.hasAssertions()
+
+        const repo = await createMonorepo({
+          'docs/mise.toml': docs,
+          'web/mise.toml': web
+        })
+        await pullRequest(repo)
+        await repo.commit({
+          'docs/index.md': '# Docs\n',
+          'web/index.ts': 'export {}\n'
+        })
+        await setUpAction('affected', { full, tasks: 'test artefacts' })
+
+        await run()
+
+        expect(action().failure).toBeUndefined()
+        expect(action().outputs.any).toBe('true')
+
+        const jobs = selected()
+
+        expect(jobs.map((job) => job.project)).toStrictEqual(['web'])
+
+        const { stdout } = await exec(
+          'mise',
+          ['run', '--raw', ...jobs[0].tasks.split(' ')],
+          { cwd: repo.dir }
+        )
+
+        expect(stdout.trim().split('\n')).toStrictEqual(expected)
+      }
+    )
+  })
+
   describe('on a full run', () => {
     it('gives one entry per project that defines the gate task', async () => {
       expect.hasAssertions()
@@ -192,6 +242,41 @@ describe('affected', () => {
       expect(selected()).toStrictEqual([
         { project: 'apps/cli', tasks: '//apps/cli:test' },
         { project: 'apps/group', tasks: '//apps/group:test' }
+      ])
+    })
+
+    it('keeps a gate when the extra that would run it loses its job', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        'api/mise.toml': tasks('test'),
+        'group/mise.toml': '[tasks.test]\ndepends = ["//web:test"]\n',
+        'web/mise.toml': `${tasks('test', 'artefacts')}depends = ["//api:test"]\n`
+      })
+      await setUpAction('affected', { full: 'true', tasks: 'test artefacts' })
+
+      await run()
+
+      expect(selected()).toStrictEqual([
+        { project: 'api', tasks: '//api:test' },
+        { project: 'group', tasks: '//group:test' }
+      ])
+    })
+
+    it('runs every gate when extras form a cycle between folders', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        'a/mise.toml': tasks('test'),
+        'b/mise.toml': `${tasks('test', 'artefacts')}depends = ["//c:test", "//a:test"]\n`,
+        'c/mise.toml': `${tasks('test', 'artefacts')}depends = ["//b:test"]\n`
+      })
+      await setUpAction('affected', { full: 'true', tasks: 'test artefacts' })
+
+      await run()
+
+      expect(selected()).toStrictEqual([
+        { project: 'b', tasks: '//b:test ::: //b:artefacts' }
       ])
     })
 

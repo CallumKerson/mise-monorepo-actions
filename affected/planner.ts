@@ -130,29 +130,69 @@ const affectedTasks = async (
     )
   ) as AffectedJson
 
-/** The tasks no other selected task runs as a dependency */
-const withoutDependencies = (tasks: AffectedTask[]): AffectedTask[] => {
-  const runByOthers = new Set(
-    tasks.flatMap((task) =>
-      task.dependencies.map((dependency) => dependency.name)
+/** A folder and its selected tasks, gate first */
+type Group = [string, AffectedTask[]]
+
+/** Tasks that a job runs in other folders. mise deduplicates within a job. */
+const dependenciesOf = (groups: Group[]): Set<string> =>
+  new Set(
+    groups.flatMap(([folder, owned]) =>
+      owned.flatMap((task) =>
+        task.dependencies
+          .map((dependency) => dependency.name)
+          .filter((name) => partsOf(name).folder !== folder)
+      )
     )
   )
-  return tasks.filter((task) => !runByOthers.has(task.name))
+
+/** When extras depend on one another's gates, break the tie by folder. */
+const requiredJobs = (pending: Group[]): Group[] => {
+  const dependencies = dependenciesOf(pending)
+  const required = pending.filter(([, [gate]]) => !dependencies.has(gate.name))
+  return required.length > 0 ? required : [pending[0]]
+}
+
+/**
+ * Keep jobs whose gate no other job runs, then drop the jobs they cover.
+ * Reconsider the remaining gates because a dropped job loses its extras too.
+ */
+const selectJobs = (groups: Group[]): Group[] => {
+  let pending = groups
+  const selected: Group[] = []
+  while (pending.length > 0) {
+    const keep = requiredJobs(pending)
+    selected.push(...keep)
+    const covered = dependenciesOf(keep)
+    for (const [, [gate]] of keep) {
+      covered.add(gate.name)
+    }
+    pending = pending.filter(([, [gate]]) => !covered.has(gate.name))
+  }
+  return selected
+}
+
+/** Only remove dependencies once we know which jobs will run them. */
+const withoutDependencies = (selected: Group[]): Group[] => {
+  const covered = dependenciesOf(selected)
+  return selected
+    .map(([folder, owned]): Group => [
+      folder,
+      owned.filter((task) => !covered.has(task.name))
+    ])
+    .filter(([, owned]) => owned.length > 0)
+    .toSorted(([first], [second]) => first.localeCompare(second))
 }
 
 /**
  * The selected tasks of each folder whose gate task is among them, in the
  * order `taskNames` gives them, sorted by folder
  */
-const groupByFolder = (
-  tasks: AffectedTask[],
-  taskNames: string[]
-): [string, AffectedTask[]][] => {
+const groupByFolder = (tasks: AffectedTask[], taskNames: string[]): Group[] => {
   const order = (task: AffectedTask): number =>
     taskNames.indexOf(partsOf(task.name).task)
   return [...Map.groupBy(tasks, (task) => partsOf(task.name).folder)]
     .filter(([, owned]) => owned.some((task) => order(task) === 0))
-    .map(([folder, owned]): [string, AffectedTask[]] => [
+    .map(([folder, owned]): Group => [
       folder,
       owned.toSorted((first, second) => order(first) - order(second))
     ])
@@ -160,7 +200,7 @@ const groupByFolder = (
 }
 
 /** The folders that are no project among `groups`, with their tasks' reasons */
-const foldersOf = (groups: [string, AffectedTask[]][]): AffectedFolder[] =>
+const foldersOf = (groups: Group[]): AffectedFolder[] =>
   groups
     .filter(([, owned]) => owned.every((task) => task.projects.length === 0))
     .map(([root, owned]) => ({
@@ -196,7 +236,8 @@ const planRun = async (
   const revisions =
     base === '' ? await fullRunRevisions(workspace.dir) : { base, head: 'HEAD' }
   const affected = await affectedTasks(workspace.dir, revisions, selectable)
-  const groups = groupByFolder(withoutDependencies(affected.tasks), selectable)
+  const eligible = groupByFolder(affected.tasks, selectable)
+  const groups = withoutDependencies(selectJobs(eligible))
   return {
     folders: foldersOf(groups),
     matrix: {
