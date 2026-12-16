@@ -37,14 +37,15 @@ repository.
 Each project has a `verify` task, which runs its own `typecheck` (its
 `tsconfig.json` extends the root one) and then its tests.
 `shared/tsconfig.json` also includes the root files, the fixtures and the
-vitest and tsdown configs, as no other job covers them. The shared library
-owns the mise version tests in `shared/__tests__/`. Each package has an
-entry point test that runs its committed `dist/` entries the way GitHub
-does, through `__fixtures__/entry.ts`. Tests drive each action's `run()`,
-asserting only on its outputs, job summary, logs, the files it changed and
-the fake GitHub repository's state. Tests for `affected` can run each job in
-the returned matrix with real mise to check which gate tasks run and how
-often.
+vitest and tsdown configs, as no other job covers them. Tests import only
+their own package and `shared/`, never another package. `shared/` tests
+`checkMise` directly; each package tests that its actions run it first.
+Each package has an entry point test that runs its committed `dist/`
+entries the way GitHub does, through `__fixtures__/entry.ts`. Tests drive
+each action's `run()`, asserting only on its outputs, job summary, logs, the
+files it changed and the fake GitHub repository's state. Tests for
+`affected` can run each job in the returned matrix with real mise to check
+which gate tasks run and how often.
 `__fixtures__/monorepo.ts` builds a fixture monorepo
 with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
 fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
