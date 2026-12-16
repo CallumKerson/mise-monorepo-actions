@@ -13,6 +13,7 @@ import {
 } from '../../src/release-pull-requests.js'
 import { type Package, readPackages } from '../../src/packages.js'
 import { getInput, info, setFailed, setOutput } from '@actions/core'
+import { checkMise } from '../../src/mise.js'
 import { readWorkspace } from '../../src/workspace.js'
 
 /** A draft release, as the `releases` output lists it */
@@ -82,6 +83,7 @@ const draftPackage = async (
 
 /** Drafts the releases of the monorepo at `dir` and sets the outputs */
 const draft = async (dir: string): Promise<void> => {
+  await checkMise(dir)
   const github = connect(getInput('token', { required: true }))
   const packages = readPackages(await readWorkspace(dir), {
     nextVersionTask: getInput('next-version-task', { required: true }),

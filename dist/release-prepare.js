@@ -2,6 +2,7 @@ import { d as openPullRequest, f as openReleasePullRequest, h as updateReleasePu
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-086bf509.js";
 import { n as commitOf, s as workingTreeChanges } from "./git-2ea47508.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, o as warning, r as info } from "./core-f6e0f9fe.js";
+import { t as checkMise } from "./mise-5dc9aaa8.js";
 // release/prepare/main.ts
 /**
 * The release/prepare action: opens or updates one package's release pull
@@ -166,6 +167,7 @@ const setOutputs = ({ operation, pullRequest, version }) => {
 };
 /** Prepares the release of the input package in the monorepo at `dir` */
 const prepare = async (dir) => {
+	await checkMise(dir);
 	const inputs = readReleaseInputs();
 	const name = getInput("package", { required: true });
 	const github = connect(inputs.token);

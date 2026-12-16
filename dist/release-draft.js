@@ -1,5 +1,6 @@
 import { a as draftRelease, n as connect, o as findMergedRelease, r as createTag, v as readPackages } from "./release-pull-requests-8e377e85.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, r as info } from "./core-f6e0f9fe.js";
+import { t as checkMise } from "./mise-5dc9aaa8.js";
 // release/draft/main.ts
 /**
 * The release/draft action: tags each merged release pull request and drafts
@@ -43,6 +44,7 @@ const draftPackage = async (github, pkg) => {
 };
 /** Drafts the releases of the monorepo at `dir` and sets the outputs */
 const draft = async (dir) => {
+	await checkMise(dir);
 	const github = connect(getInput("token", { required: true }));
 	const packages = readPackages(await readWorkspace(dir), {
 		nextVersionTask: getInput("next-version-task", { required: true }),

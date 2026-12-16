@@ -1,6 +1,7 @@
 import { n as connect, s as findPendingRelease, v as readPackages } from "./release-pull-requests-8e377e85.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-086bf509.js";
 import { a as setOutput, d as readWorkspace, i as setFailed, r as info } from "./core-f6e0f9fe.js";
+import { t as checkMise } from "./mise-5dc9aaa8.js";
 // release/plan/main.ts
 /**
 * The release/plan action: lists the packages with something to release
@@ -28,6 +29,7 @@ const planPackage = async ({ github, settings, task }, pkg) => {
 };
 /** Plans the releases of the monorepo at `dir` and sets the outputs */
 const plan = async (dir) => {
+	await checkMise(dir);
 	const inputs = readReleaseInputs();
 	const github = connect(inputs.token);
 	const packages = readPackages(await readWorkspace(dir), {

@@ -24,6 +24,7 @@ import {
 } from '../../src/release-tasks.js'
 import { commitOf, workingTreeChanges } from '../../src/git.js'
 import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
+import { checkMise } from '../../src/mise.js'
 import { readReleaseInputs } from '../settings.js'
 import { readWorkspace } from '../../src/workspace.js'
 
@@ -221,6 +222,7 @@ const setOutputs = ({ operation, pullRequest, version }: Outcome): void => {
 
 /** Prepares the release of the input package in the monorepo at `dir` */
 const prepare = async (dir: string): Promise<void> => {
+  await checkMise(dir)
   const inputs = readReleaseInputs()
   const name = getInput('package', { required: true })
   const github = connect(inputs.token)

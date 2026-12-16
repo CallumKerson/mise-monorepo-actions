@@ -32,7 +32,8 @@ on its outputs, job summary, logs, the files it changed and the fake GitHub
 repository's state. `__fixtures__/monorepo.ts` builds a fixture monorepo
 with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
 fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
-HTTP server holding one in-memory repository. Only
+HTTP server holding one in-memory repository; `__fixtures__/mise.ts` puts a
+fake or missing mise on PATH. Only
 `src/release-pull-requests.ts` talks to the GitHub API.
 
 ## Agent skills

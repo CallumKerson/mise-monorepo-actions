@@ -5,6 +5,16 @@ its `--affected` project graph.
 
 Work in progress: nothing here is ready to use yet.
 
+## Setup
+
+`affected`, `release/draft`, `release/plan` and `release/prepare` run mise,
+and need mise 2026.12.8 or later on `PATH`: older mise's `--affected` selects
+fewer tasks than it should without failing. Install it in an earlier step with
+`jdx/mise-action`, whose latest mise is new enough; if you pin its `version`,
+pin 2026.12.8 or later. Each of those actions checks the version before it
+does anything else, and fails naming the fix when mise is missing or too old.
+`release/publish` runs no mise, so it needs none.
+
 ## Releases
 
 `release/draft` tags each merged release pull request and drafts its
@@ -25,6 +35,9 @@ It checks the tag of a draft made before too, and recreates a missing one.
 Its `releases` output lists each draft as `{package, version, tag, sha, url}`,
 drafts from earlier runs included, so your asset jobs can build from each tag
 and a rerun can finish a half-done release.
+
+`release/draft`, `release/plan` and `release/prepare` need mise 2026.12.8 or
+later, as in [Setup](#setup).
 
 `release/draft` finds the packages as `release/plan` and `release/prepare`
 do: every project that defines the `next-version` task is a package, and must
@@ -131,7 +144,8 @@ so a rerun does no harm. A tag with no release fails the action. Only a root
 package's release (`v<version>`) is marked as the repository's latest, so a
 library's patch release is never marked the repository's latest release.
 Give it a GitHub App's token too: a release published with `GITHUB_TOKEN`
-starts no `release: published` workflows.
+starts no `release: published` workflows. It runs no mise, so its job needs
+neither mise nor a checkout.
 
 `release/publish` checks no jobs itself. Gate it in your workflow with
 `needs` on the jobs that build the package's assets, and this `if`:
