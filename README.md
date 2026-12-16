@@ -129,9 +129,9 @@ per package, after that package's asset and signing jobs. Its `operation`
 output is `published`, or `unchanged` when the release was published already,
 so a rerun does no harm. A tag with no release fails the action. Only a root
 package's release (`v<version>`) is marked as the repository's latest, so a
-library's patch release never takes the latest badge. Give it a GitHub App's
-token too: a release published with `GITHUB_TOKEN` starts no
-`release: published` workflows.
+library's patch release is never marked the repository's latest release.
+Give it a GitHub App's token too: a release published with `GITHUB_TOKEN`
+starts no `release: published` workflows.
 
 `release/publish` checks no jobs itself. Gate it in your workflow with
 `needs` on the jobs that build the package's assets, and this `if`:
@@ -213,7 +213,47 @@ call it over `release/draft`'s output as a matrix:
 ```
 
 Inside `release-package.yaml`, the publish job `needs` the asset jobs and
-uses the gate above. Each matrix entry runs the whole reusable workflow, so
+uses the gate above:
+
+```yaml
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: jdx/mise-action@v5
+      - run: mise run //apps/${{ inputs.package }}:build
+      # Upload and sign the assets here
+
+  publish:
+    needs: assets
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          tag: ${{ inputs.tag }}
+```
+
+Each matrix entry runs the whole reusable workflow, so
 one package's failed build holds back only its own release, and a new package
 needs no change. Every package shares the same jobs, though, so asset tasks
 must have the same names in every package, or the jobs must branch on

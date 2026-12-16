@@ -5,14 +5,14 @@ description: >-
 author: Callum Kerson
 
 inputs:
-  tag:
-    description: >-
-      The tag of the draft release to publish, as `release/draft` lists it
-    required: true
   token:
     description: >-
       A token that can publish releases, ideally a GitHub App's, so that
       publishing starts your `release: published` workflows
+    required: true
+  tag:
+    description: >-
+      The tag of the draft release to publish, as `release/draft` lists it
     required: true
 
 outputs:

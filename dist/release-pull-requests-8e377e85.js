@@ -3674,7 +3674,8 @@ function getOctokit(token, options, ...additionalPlugins) {
 // src/release-pull-requests.ts
 /**
 * Release pull requests: everything the release actions know about the
-* GitHub side. It is the only module that talks to the GitHub API.
+* GitHub side, from the release pull requests to tagging, drafting and
+* publishing releases. It is the only module that talks to the GitHub API.
 */
 /** HTTP statuses from 400 up to 500 are client errors */
 const firstClientError = 400;

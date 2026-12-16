@@ -1,6 +1,7 @@
 /**
  * Release pull requests: everything the release actions know about the
- * GitHub side. It is the only module that talks to the GitHub API.
+ * GitHub side, from the release pull requests to tagging, drafting and
+ * publishing releases. It is the only module that talks to the GitHub API.
  */
 import { type Package, isRootTag, releaseTag } from './packages.js'
 import { type Repository, currentRepository } from './repository.js'
