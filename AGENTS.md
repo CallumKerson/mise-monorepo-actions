@@ -29,7 +29,9 @@ build, so don't edit `dist/` by hand. `mise run build` rebuilds it.
 
 Tests live in `__tests__/` and drive each action's `run()`, asserting only
 on its outputs, job summary, logs, the files it changed and the fake GitHub
-repository's state. `__fixtures__/monorepo.ts` builds a fixture monorepo
+repository's state. Tests for `affected` can run each job in the returned
+matrix with real mise to check which gate tasks run and how often.
+`__fixtures__/monorepo.ts` builds a fixture monorepo
 with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
 fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
 HTTP server holding one in-memory repository; `__fixtures__/mise.ts` puts a

@@ -130,8 +130,11 @@ const affectedTasks = async (
     )
   ) as AffectedJson
 
-/** A folder and its selected tasks, gate first */
+/** A folder and its selected tasks */
 type Group = [string, AffectedTask[]]
+
+const compareFolders = ([first]: Group, [second]: Group): number =>
+  first.localeCompare(second)
 
 /** Tasks that a job runs in other folders. mise deduplicates within a job. */
 const dependenciesOf = (groups: Group[]): Set<string> =>
@@ -180,12 +183,12 @@ const withoutDependencies = (selected: Group[]): Group[] => {
       owned.filter((task) => !covered.has(task.name))
     ])
     .filter(([, owned]) => owned.length > 0)
-    .toSorted(([first], [second]) => first.localeCompare(second))
+    .toSorted(compareFolders)
 }
 
 /**
- * The selected tasks of each folder whose gate task is among them, in the
- * order `taskNames` gives them, sorted by folder
+ * Eligible folders in name order. Each starts with its gate, followed by
+ * extras in input order. Dependency removal can later omit the gate.
  */
 const groupByFolder = (tasks: AffectedTask[], taskNames: string[]): Group[] => {
   const order = (task: AffectedTask): number =>
@@ -196,7 +199,7 @@ const groupByFolder = (tasks: AffectedTask[], taskNames: string[]): Group[] => {
       folder,
       owned.toSorted((first, second) => order(first) - order(second))
     ])
-    .toSorted(([first], [second]) => first.localeCompare(second))
+    .toSorted(compareFolders)
 }
 
 /** The folders that are no project among `groups`, with their tasks' reasons */

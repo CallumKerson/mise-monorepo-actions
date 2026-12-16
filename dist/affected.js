@@ -40,6 +40,7 @@ const affectedTasks = async (dir, revisions, taskNames) => JSON.parse(await capt
 	"--affected-json",
 	...taskNames.flatMap((name, index) => index === 0 ? [name] : [":::", name])
 ], { cwd: dir }));
+const compareFolders = ([first], [second]) => first.localeCompare(second);
 /** Tasks that a job runs in other folders. mise deduplicates within a job. */
 const dependenciesOf = (groups) => new Set(groups.flatMap(([folder, owned]) => owned.flatMap((task) => task.dependencies.map((dependency) => dependency.name).filter((name) => partsOf(name).folder !== folder))));
 /** When extras depend on one another's gates, break the tie by folder. */
@@ -67,15 +68,15 @@ const selectJobs = (groups) => {
 /** Only remove dependencies once we know which jobs will run them. */
 const withoutDependencies = (selected) => {
 	const covered = dependenciesOf(selected);
-	return selected.map(([folder, owned]) => [folder, owned.filter((task) => !covered.has(task.name))]).filter(([, owned]) => owned.length > 0).toSorted(([first], [second]) => first.localeCompare(second));
+	return selected.map(([folder, owned]) => [folder, owned.filter((task) => !covered.has(task.name))]).filter(([, owned]) => owned.length > 0).toSorted(compareFolders);
 };
 /**
-* The selected tasks of each folder whose gate task is among them, in the
-* order `taskNames` gives them, sorted by folder
+* Eligible folders in name order. Each starts with its gate, followed by
+* extras in input order. Dependency removal can later omit the gate.
 */
 const groupByFolder = (tasks, taskNames) => {
 	const order = (task) => taskNames.indexOf(partsOf(task.name).task);
-	return [...Map.groupBy(tasks, (task) => partsOf(task.name).folder)].filter(([, owned]) => owned.some((task) => order(task) === 0)).map(([folder, owned]) => [folder, owned.toSorted((first, second) => order(first) - order(second))]).toSorted(([first], [second]) => first.localeCompare(second));
+	return [...Map.groupBy(tasks, (task) => partsOf(task.name).folder)].filter(([, owned]) => owned.some((task) => order(task) === 0)).map(([folder, owned]) => [folder, owned.toSorted((first, second) => order(first) - order(second))]).toSorted(compareFolders);
 };
 /** The folders that are no project among `groups`, with their tasks' reasons */
 const foldersOf = (groups) => groups.filter(([, owned]) => owned.every((task) => task.projects.length === 0)).map(([root, owned]) => ({

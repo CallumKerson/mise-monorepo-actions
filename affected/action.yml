@@ -44,6 +44,8 @@ outputs:
       another job runs its gate. Each entry's `tasks` joins the gate and
       selected extras with `:::` for one `mise run`, omitting tasks another
       job already runs. This can leave just the extras in an entry.
+      If several jobs depend on the same task, directly or indirectly,
+      mise still runs that task once in each of those jobs.
       `project-key` is the project's folder with `/` as `:`, safe as one cache
       key segment. `ecosystems` names the ecosystems of the projects its tasks
       run in, such as `cargo-node`
