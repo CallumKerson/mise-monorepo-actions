@@ -25,6 +25,44 @@ jobs:
           persist-credentials: false
       - name: Install tooling
         uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          auto_update: true
+      - run: mise --version
       # Includes the dist check, which fails when dist/ isn't a fresh build
       - run: mise run check-all
+      - run: mise run test
+
+  minimum-mise:
+    name: test (minimum mise)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the minimum version from the action
+        id: minimum
+        run: |
+          version=$(awk -F "'" '/^const minimumMiseVersion = / { print $2 }' src/mise.ts)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a single minimumMiseVersion in src/mise.ts" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install the minimum mise and test tools
+        uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          version: ${{ steps.minimum.outputs.version }}
+          install_args: node pnpm
+      - name: Check and report the installed version
+        env:
+          EXPECTED_MISE: ${{ steps.minimum.outputs.version }}
+        run: |
+          version=$(mise --version)
+          echo "$version"
+          if [[ "${version%% *}" != "$EXPECTED_MISE" ]]; then
+            echo "Expected mise $EXPECTED_MISE" >&2
+            exit 1
+          fi
       - run: mise run test
