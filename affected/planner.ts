@@ -6,7 +6,7 @@ import { capture } from '../src/exec.js'
 import { fullRunRevisions } from '../src/git.js'
 
 interface MatrixEntry {
-  /** The project's folder */
+  /** The folder its tasks run in, a project's or not */
   project: string
   /** The project's folder with `/` as `:`, safe as one cache key segment */
   'project-key': string
@@ -131,19 +131,20 @@ const groupByProject = (
 }
 
 /**
- * Plans a run of the gate task, the first of `taskNames`, over every project
- * that defines it and that the changes since `base` affect, or every one on a
- * full run, when `base` is empty. Each entry also runs the other tasks its
- * project defines.
+ * Plans a run of the gate task, the first of `taskNames`, over every folder
+ * that defines it, project or not, and that the changes since `base` affect,
+ * or every one on a full run, when `base` is empty. Each entry also runs the
+ * other tasks its folder defines.
  */
 const planRun = async (
   workspace: Workspace,
   taskNames: string[],
   base: string
 ): Promise<Plan> => {
-  const defined = new Set(
-    workspace.projects.flatMap((project) => project.tasks)
-  )
+  const defined = new Set([
+    ...workspace.projects.flatMap((project) => project.tasks),
+    ...workspace.strayTasks.map((stray) => stray.task)
+  ])
   const [gateTask = ''] = taskNames
   if (!defined.has(gateTask)) {
     return { matrix: { include: [] }, projects: [] }

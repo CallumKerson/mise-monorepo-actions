@@ -143,13 +143,13 @@ const groupByProject = (tasks, taskNames) => {
 	return [...Map.groupBy(tasks, (task) => taskFolder(task.name))].map(([project, owned]) => entryFor(project, owned.toSorted((first, second) => order(first) - order(second)))).toSorted((first, second) => first.project.localeCompare(second.project));
 };
 /**
-* Plans a run of the gate task, the first of `taskNames`, over every project
-* that defines it and that the changes since `base` affect, or every one on a
-* full run, when `base` is empty. Each entry also runs the other tasks its
-* project defines.
+* Plans a run of the gate task, the first of `taskNames`, over every folder
+* that defines it, project or not, and that the changes since `base` affect,
+* or every one on a full run, when `base` is empty. Each entry also runs the
+* other tasks its folder defines.
 */
 const planRun = async (workspace, taskNames, base) => {
-	const defined = new Set(workspace.projects.flatMap((project) => project.tasks));
+	const defined = /* @__PURE__ */ new Set([...workspace.projects.flatMap((project) => project.tasks), ...workspace.strayTasks.map((stray) => stray.task)]);
 	const [gateTask = ""] = taskNames;
 	if (!defined.has(gateTask)) return {
 		matrix: { include: [] },
@@ -16784,30 +16784,17 @@ function info(message) {
 	process.stdout.write(message + os.EOL);
 }
 // affected/coverage.ts
-/** Fails naming each folder with a `gateTask` that is no project */
-const checkStrayTasks = (workspace, gateTask) => {
-	const folders = workspace.strayTasks.filter((stray) => stray.task === gateTask).map((stray) => stray.folder).toSorted();
-	if (folders.length > 0) throw new Error(`These folders have a ${gateTask} task but are no project, so --affected can never select it: ${folders.join(", ")}. Make each one a project, or set require-task: false`);
-};
 /**
 * Fails naming each project with no `gateTask`, other than `custom:` projects
 * and projects another project depends on, which their dependents check
 */
-const checkProjects = (workspace, gateTask) => {
+const checkCoverage = (workspace, gateTask) => {
 	const dependedOn = new Set(workspace.projects.flatMap((project) => project.dependencies));
 	const untested = workspace.projects.filter((project) => !project.tasks.includes(gateTask) && !project.id.startsWith("custom:") && !dependedOn.has(project.id));
 	if (untested.length > 0) {
 		const names = untested.map((project) => `${project.id} (${project.root})`).join(", ");
 		throw new Error(`These projects have no ${gateTask} task, so CI would never check them: ${names}. Give each one a ${gateTask} task, or set require-task: false`);
 	}
-};
-/**
-* Fails when a project has no `gateTask`, unless it is exempt, or when a
-* folder that is no project has one
-*/
-const checkCoverage = (workspace, gateTask) => {
-	checkProjects(workspace, gateTask);
-	checkStrayTasks(workspace, gateTask);
 };
 // affected/preconditions.ts
 /**

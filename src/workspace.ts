@@ -27,7 +27,10 @@ interface Workspace {
   /** The monorepo's root */
   dir: string
   projects: Project[]
-  /** Tasks that belong to no project, which `--affected` never selects */
+  /**
+   * Tasks that belong to no project. `--affected` selects them when their
+   * folder changes, as tasks owned by no project
+   */
   strayTasks: StrayTask[]
 }
 

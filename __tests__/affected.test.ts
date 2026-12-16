@@ -326,31 +326,6 @@ describe('affected', () => {
       expect(action().outputs).toStrictEqual({})
     })
 
-    it('fails naming each folder with the gate task that is no project', async () => {
-      expect.hasAssertions()
-
-      await createMonorepo({
-        ...pnpmMonorepo(
-          { 'apps/web': [] },
-          {
-            'apps/web/mise.toml': tasks('test'),
-            'scripts/mise.toml': tasks('test'),
-            'tools/mise.toml': tasks('test', 'lint')
-          }
-        ),
-        'mise.toml':
-          'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/*", "scripts", "tools"]\n\n[settings]\nexperimental = true\n'
-      })
-      await setUpAction('affected', { full: 'true' })
-
-      await run()
-
-      expect(action().failure).toBe(
-        'These folders have a test task but are no project, so --affected can never select it: scripts, tools. Make each one a project, or set require-task: false'
-      )
-      expect(action().outputs).toStrictEqual({})
-    })
-
     it('checks nothing when require-task is false', async () => {
       expect.hasAssertions()
 
@@ -371,7 +346,8 @@ describe('affected', () => {
 
       expect(action().failure).toBeUndefined()
       expect(selected()).toStrictEqual([
-        { project: 'apps/web', tasks: '//apps/web:test' }
+        { project: 'apps/web', tasks: '//apps/web:test' },
+        { project: 'tools', tasks: '//tools:test' }
       ])
     })
 
@@ -409,6 +385,52 @@ describe('affected', () => {
       expect(selected()).toStrictEqual([
         { project: 'apps/web', tasks: '//apps/web:test' }
       ])
+    })
+  })
+
+  describe('plans folders that are no project', () => {
+    it('gives each folder with the gate task its own entry', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        ...pnpmMonorepo(
+          { 'apps/web': [] },
+          {
+            'apps/web/mise.toml': tasks('test'),
+            'scripts/mise.toml': tasks('test'),
+            'tools/mise.toml': tasks('test', 'lint')
+          }
+        ),
+        'mise.toml':
+          'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/*", "scripts", "tools"]\n\n[settings]\nexperimental = true\n'
+      })
+      await setUpAction('affected', { full: 'true' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(matrix()).toStrictEqual({
+        include: [
+          {
+            ecosystems: 'node',
+            project: 'apps/web',
+            'project-key': 'apps:web',
+            tasks: '//apps/web:test'
+          },
+          {
+            ecosystems: '',
+            project: 'scripts',
+            'project-key': 'scripts',
+            tasks: '//scripts:test'
+          },
+          {
+            ecosystems: '',
+            project: 'tools',
+            'project-key': 'tools',
+            tasks: '//tools:test'
+          }
+        ]
+      })
     })
   })
 

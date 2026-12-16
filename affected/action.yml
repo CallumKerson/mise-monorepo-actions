@@ -25,8 +25,7 @@ inputs:
   require-task:
     description: >-
       Whether to fail when a project has no gate task, unless it is a
-      `custom:` project or another project depends on it, or when a folder
-      that is no project has one
+      `custom:` project or another project depends on it
     required: false
     default: 'true'
 
