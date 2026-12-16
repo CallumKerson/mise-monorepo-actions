@@ -16546,56 +16546,6 @@ const capture = async (command, args, cwd) => {
 		throw new Error(`${[command, ...args].join(" ")} failed:\n${detail}`, { cause: error });
 	}
 };
-// src/git.ts
-/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-/** Git config for commit-tree, which needs an identity a runner doesn't have */
-const identity = [
-	"-c",
-	"user.name=mise-monorepo-actions",
-	"-c",
-	"user.email=mise-monorepo-actions@invalid",
-	"-c",
-	"commit.gpgSign=false"
-];
-/**
-* A base and head between which every file in `head`'s tree was added: two
-* unreferenced commits, one with an empty tree and one with `head`'s tree, as
-* mise's `--affected` has no "everything" mode
-*/
-const fullRunRevisions = async (dir, head = "HEAD") => {
-	const commitTree = async (...args) => (await capture("git", [
-		...identity,
-		"commit-tree",
-		...args
-	], dir)).trim();
-	const base = await commitTree(emptyTree, "-m", "Nothing");
-	return {
-		base,
-		head: await commitTree(`${head}^{tree}`, "-p", base, "-m", "Everything")
-	};
-};
-// affected/planner.ts
-/** The folder of a monorepo task, `//apps/web:test` -> `apps/web` */
-const taskFolder = (name) => name.slice(2, name.indexOf(":", 2)) || ".";
-/** Plans a full run of `gateTask` over every project that defines it */
-const planFullRun = async (workspace, gateTask) => {
-	if (!workspace.projects.some((project) => project.tasks.includes(gateTask))) return { matrix: { include: [] } };
-	const { base, head } = await fullRunRevisions(workspace.dir);
-	return { matrix: { include: JSON.parse(await capture("mise", [
-		"run",
-		"--affected",
-		"--affected-base",
-		base,
-		"--affected-head",
-		head,
-		"--affected-json",
-		gateTask
-	], workspace.dir)).tasks.map((task) => ({
-		project: taskFolder(task.name),
-		tasks: task.name
-	})).toSorted((first, second) => first.project.localeCompare(second.project)) } };
-};
 // src/workspace.ts
 /**
 * The Workspace: a mise monorepo's projects and their tasks, read from mise
@@ -16639,13 +16589,72 @@ const readWorkspace = async (dir) => {
 		}))
 	};
 };
+// src/git.ts
+/** The empty tree, `git hash-object -t tree /dev/null`, in every repository */
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/** Git config for commit-tree, which needs an identity a runner doesn't have */
+const identity = [
+	"-c",
+	"user.name=mise-monorepo-actions",
+	"-c",
+	"user.email=mise-monorepo-actions@invalid",
+	"-c",
+	"commit.gpgSign=false"
+];
+/**
+* A base and head between which every file in `HEAD`'s tree was added: two
+* unreferenced commits, one with an empty tree and one with `HEAD`'s tree, as
+* mise's `--affected` has no "everything" mode
+*/
+const fullRunRevisions = async (dir) => {
+	const commitTree = async (...args) => (await capture("git", [
+		...identity,
+		"commit-tree",
+		...args
+	], dir)).trim();
+	const base = await commitTree(emptyTree, "-m", "Nothing");
+	return {
+		base,
+		head: await commitTree("HEAD^{tree}", "-p", base, "-m", "Everything")
+	};
+};
+// affected/planner.ts
+/**
+* The affected planner: which projects a change affects, as a job matrix
+*/
+/** Plans a full run of `gateTask` over every project that defines it */
+const planFullRun = async (workspace, gateTask) => {
+	if (!workspace.projects.some((project) => project.tasks.includes(gateTask))) return { matrix: { include: [] } };
+	const { base, head } = await fullRunRevisions(workspace.dir);
+	return { matrix: { include: JSON.parse(await capture("mise", [
+		"run",
+		"--affected",
+		"--affected-base",
+		base,
+		"--affected-head",
+		head,
+		"--affected-json",
+		gateTask
+	], workspace.dir)).tasks.flatMap((task) => splitTaskName(task.name).map(({ folder }) => ({
+		project: folder,
+		tasks: task.name
+	}))).toSorted((first, second) => first.project.localeCompare(second.project)) } };
+};
 // affected/main.ts
 /**
 * The affected action: plans CI with one matrix job per affected project
 */
+/**
+* The `tasks` input's task names, gate task first, each once; `test` when the
+* input is blank
+*/
+const readTaskNames = () => {
+	const names = getInput("tasks").trim().split(/\s+/u).filter(Boolean);
+	return names.length > 0 ? [...new Set(names)] : ["test"];
+};
 const run = async () => {
 	try {
-		const [gateTask = "test"] = getInput("tasks").split(/\s+/u);
+		const [gateTask = "test"] = readTaskNames();
 		const workspace = await readWorkspace(process.env.GITHUB_WORKSPACE ?? process.cwd());
 		info("Full run: every project counts as changed");
 		const plan = await planFullRun(workspace, gateTask);

@@ -5,9 +5,18 @@ import { getInput, info, setFailed, setOutput } from '@actions/core'
 import { planFullRun } from './planner.js'
 import { readWorkspace } from '../src/workspace.js'
 
+/**
+ * The `tasks` input's task names, gate task first, each once; `test` when the
+ * input is blank
+ */
+const readTaskNames = (): string[] => {
+  const names = getInput('tasks').trim().split(/\s+/u).filter(Boolean)
+  return names.length > 0 ? [...new Set(names)] : ['test']
+}
+
 const run = async (): Promise<void> => {
   try {
-    const [gateTask = 'test'] = getInput('tasks').split(/\s+/u)
+    const [gateTask = 'test'] = readTaskNames()
     const workspace = await readWorkspace(
       process.env.GITHUB_WORKSPACE ?? process.cwd()
     )

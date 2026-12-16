@@ -74,6 +74,35 @@ describe('affected', () => {
       })
     })
 
+    it('reads the gate task past surrounding whitespace', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test', 'ci')
+      })
+      await setUpAction('affected', { full: 'true', tasks: '\n  ci\n' })
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [{ project: 'apps/web', tasks: '//apps/web:ci' }]
+      })
+    })
+
+    it('uses test as the gate task when tasks is blank', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': tasks('test', 'ci') })
+      await setUpAction('affected', { full: 'true', tasks: '  ' })
+
+      await run()
+
+      expect(matrix()).toStrictEqual({
+        include: [{ project: 'apps/web', tasks: '//apps/web:test' }]
+      })
+    })
+
     it('has nothing to run when no project defines the gate task', async () => {
       expect.hasAssertions()
 

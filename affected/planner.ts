@@ -1,7 +1,7 @@
 /**
  * The affected planner: which projects a change affects, as a job matrix
  */
-import type { Workspace } from '../src/workspace.js'
+import { type Workspace, splitTaskName } from '../src/workspace.js'
 import { capture } from '../src/exec.js'
 import { fullRunRevisions } from '../src/git.js'
 
@@ -19,10 +19,6 @@ interface Plan {
 interface AffectedJson {
   tasks: { name: string }[]
 }
-
-/** The folder of a monorepo task, `//apps/web:test` -> `apps/web` */
-const taskFolder = (name: string): string =>
-  name.slice('//'.length, name.indexOf(':', '//'.length)) || '.'
 
 /** Plans a full run of `gateTask` over every project that defines it */
 const planFullRun = async (
@@ -50,7 +46,12 @@ const planFullRun = async (
     )
   ) as AffectedJson
   const include = affected.tasks
-    .map((task) => ({ project: taskFolder(task.name), tasks: task.name }))
+    .flatMap((task) =>
+      splitTaskName(task.name).map(({ folder }) => ({
+        project: folder,
+        tasks: task.name
+      }))
+    )
     .toSorted((first, second) => first.project.localeCompare(second.project))
   return { matrix: { include } }
 }

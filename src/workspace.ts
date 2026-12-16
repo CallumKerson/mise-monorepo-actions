@@ -63,5 +63,5 @@ const readWorkspace = async (dir: string): Promise<Workspace> => {
   return { dir, projects }
 }
 
-export { readWorkspace }
+export { readWorkspace, splitTaskName }
 export type { Project, Workspace }
