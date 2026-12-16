@@ -51,6 +51,12 @@ const webMonorepo = async (
 
 describe('release/prepare', () => {
   describe('working tree', () => {
+    const expectNoRelease = ({ repository }: FakeGitHub): void => {
+      expect([...repository.refs.keys()]).toStrictEqual(['heads/main'])
+      expect(repository.commits.size).toBe(0)
+      expect(repository.pullRequests).toStrictEqual([])
+    }
+
     it.each(['staged', 'unstaged', 'untracked'])(
       'preserves %s changes and fails before preparing a release',
       async (kind) => {
@@ -78,20 +84,27 @@ describe('release/prepare', () => {
         await expect(
           repo.git('status', '--porcelain', '-uall', '-z')
         ).resolves.toBe(before)
-        expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
-        expect(github.repository).toMatchObject({
-          commits: new Map(),
-          pullRequests: []
-        })
+
+        expectNoRelease(github)
       }
     )
 
-    it('refuses files left by next-version', async () => {
+    it.each([
+      {
+        behaviour: 'preserves a file next-version would overwrite',
+        existing: 'local work\n'
+      },
+      { behaviour: 'refuses a file left by next-version', existing: undefined }
+    ])('$behaviour', async ({ existing }) => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo(
         '1.2.0 && echo note > note.txt'
       )
+      const note = path.join(repo.dir, 'apps/web/note.txt')
+      if (existing !== undefined) {
+        await writeFile(note, existing)
+      }
       await setUpAction('release/prepare', {
         package: 'web',
         token: 'test-token'
@@ -100,14 +113,12 @@ describe('release/prepare', () => {
       await run()
 
       expect(action().failure).toContain('next-version')
+      await expect(readFile(note, 'utf8')).resolves.toBe(existing ?? 'note\n')
       await expect(repo.git('status', '--porcelain')).resolves.toBe(
         '?? apps/web/note.txt'
       )
-      expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
-      expect(github.repository).toMatchObject({
-        commits: new Map(),
-        pullRequests: []
-      })
+
+      expectNoRelease(github)
     })
   })
 

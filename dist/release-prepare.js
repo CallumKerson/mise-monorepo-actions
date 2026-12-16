@@ -19,6 +19,10 @@ const findPackage = (packages, name) => {
 	if (!found) throw new Error(`There is no package named ${name}; the packages are ${packages.map((pkg) => pkg.name).join(", ") || "none"}`);
 	return found;
 };
+/** Protect local edits before each task and keep next-version output out of the release */
+const requireCleanCheckout = async ({ settings, nextVersionTask }, pkg) => {
+	if (!await isClean(settings.dir)) throw new Error(`${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`);
+};
 /**
 * Runs `prepare-release` for `version`, and returns what it printed and the
 * files it changed
@@ -133,7 +137,7 @@ const proposeRelease = async (preparer, pkg, version) => {
 			version
 		};
 	}
-	if (!await isClean(preparer.settings.dir)) throw new Error(`${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${preparer.nextVersionTask} leave no staged, unstaged or untracked changes.`);
+	await requireCleanCheckout(preparer, pkg);
 	const release = await writeRelease(preparer, pkg, {
 		base,
 		version
@@ -154,6 +158,7 @@ const preparePackage = async (preparer, pkg) => {
 		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`);
 		return nothing;
 	}
+	await requireCleanCheckout(preparer, pkg);
 	const version = await runReleaseTask(pkg, preparer.settings, { task: preparer.nextVersionTask });
 	if (version === "") {
 		info(`${pkg.name}: nothing to release`);
