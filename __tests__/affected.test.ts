@@ -35,6 +35,20 @@ const selected = (): { project: string; tasks: string }[] =>
   )?.include.map(({ project, tasks: names }) => ({ project, tasks: names })) ??
   []
 
+/** Runs each job with mise and collects the lines its tasks printed */
+const runJobs = async (repo: Monorepo): Promise<string[]> => {
+  const lines: string[] = []
+  for (const job of selected()) {
+    const { stdout } = await exec(
+      'mise',
+      ['run', '--raw', ...job.tasks.split(' ')],
+      { cwd: repo.dir }
+    )
+    lines.push(...stdout.trim().split('\n'))
+  }
+  return lines
+}
+
 const changedFiles = (): unknown =>
   JSON.parse(action().outputs['changed-files'] ?? 'null')
 
@@ -132,17 +146,8 @@ describe('affected', () => {
         expect(action().failure).toBeUndefined()
         expect(action().outputs.any).toBe('true')
 
-        const jobs = selected()
-
-        expect(jobs.map((job) => job.project)).toStrictEqual(['web'])
-
-        const { stdout } = await exec(
-          'mise',
-          ['run', '--raw', ...jobs[0].tasks.split(' ')],
-          { cwd: repo.dir }
-        )
-
-        expect(stdout.trim().split('\n')).toStrictEqual(expected)
+        expect(selected().map((job) => job.project)).toStrictEqual(['web'])
+        await expect(runJobs(repo)).resolves.toStrictEqual(expected)
       }
     )
   })
@@ -278,6 +283,30 @@ describe('affected', () => {
       expect(selected()).toStrictEqual([
         { project: 'b', tasks: '//b:test ::: //b:artefacts' }
       ])
+    })
+
+    it('runs each gate once when extras form a three-folder cycle', async () => {
+      expect.hasAssertions()
+
+      const cycleTasks = (folder: string, next: string): string =>
+        `[tasks.test]\nrun = "echo ${folder}"\n[tasks.artefacts]\ndepends = ["//${next}:test"]\n`
+      const repo = await createMonorepo({
+        'a/mise.toml': cycleTasks('a', 'b'),
+        'b/mise.toml': cycleTasks('b', 'c'),
+        'c/mise.toml': cycleTasks('c', 'a')
+      })
+      await setUpAction('affected', { full: 'true', tasks: 'test artefacts' })
+
+      await run()
+
+      expect(selected()).toStrictEqual([
+        { project: 'a', tasks: '//a:artefacts' },
+        { project: 'c', tasks: '//c:test ::: //c:artefacts' }
+      ])
+
+      const gates = await runJobs(repo)
+
+      expect(gates.toSorted()).toStrictEqual(['a', 'b', 'c'])
     })
 
     it('gives no entry to a folder whose gate task is not selected', async () => {
