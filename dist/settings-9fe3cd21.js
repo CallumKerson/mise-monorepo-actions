@@ -3662,14 +3662,11 @@ function getOctokit(token, options, ...additionalPlugins) {
 */
 /** The status GitHub gives for a missing ref */
 const notFound = 404;
-/** The range of statuses GitHub gives when it refuses a request */
-const clientErrors = {
-	first: 400,
-	last: 499
-};
+/** The status GitHub gives when the token lacks a permission */
+const forbidden = 403;
 /**
 * GitHub refused to move a release branch, as a ruleset or branch protection
-* can. Its message is GitHub's.
+* can. Its message is GitHub's, with a hint when the token may be at fault.
 */
 var ResetRefusedError = class extends Error {
 	name = "ResetRefusedError";
@@ -3785,7 +3782,10 @@ const forceBranch = async ({ octokit, repository }, { branch, sha }) => {
 		});
 	} catch (error) {
 		const status = statusOf(error);
-		if (status >= clientErrors.first && status <= clientErrors.last) throw new ResetRefusedError(error.message, { cause: error });
+		if (status >= 400 && status < 500) {
+			const { message } = error;
+			throw new ResetRefusedError(status === forbidden ? `${message} (the token may lack contents write permission)` : message, { cause: error });
+		}
 		throw error;
 	}
 };
@@ -3890,11 +3890,13 @@ const holdsRelease = async (github, pkg, { pullRequest, release }) => {
 };
 /**
 * Points `release/<name>` at the default branch's head and commits the
-* release's changes on it. Returns the default branch and the new commit.
+* release's changes on it. Returns the default branch, the new commit and the
+* release's title.
 */
 const commitRelease = async (github, pkg, release) => {
 	const base = await defaultBranchHead(github);
 	const branch = releaseBranch(pkg);
+	const title = releaseTitle(pkg, release.version);
 	await resetBranch(github, {
 		branch,
 		sha: base.sha
@@ -3906,8 +3908,9 @@ const commitRelease = async (github, pkg, release) => {
 			sha: base.sha
 		}, {
 			changes: release.changes,
-			message: releaseTitle(pkg, release.version)
-		})
+			message: title
+		}),
+		title
 	};
 };
 /**
@@ -3916,8 +3919,7 @@ const commitRelease = async (github, pkg, release) => {
 * pull request into the default branch
 */
 const openReleasePullRequest = async (github, pkg, release) => {
-	const { base, headSha } = await commitRelease(github, pkg, release);
-	const title = releaseTitle(pkg, release.version);
+	const { base, headSha, title } = await commitRelease(github, pkg, release);
 	const { data } = await github.octokit.rest.pulls.create({
 		base: base.branch,
 		body: release.body,
@@ -3941,8 +3943,7 @@ const openReleasePullRequest = async (github, pkg, release) => {
 * changes again and sets the title and body
 */
 const updateReleasePullRequest = async (github, pkg, { pullRequest, release }) => {
-	const { headSha } = await commitRelease(github, pkg, release);
-	const title = releaseTitle(pkg, release.version);
+	const { headSha, title } = await commitRelease(github, pkg, release);
 	await github.octokit.rest.pulls.update({
 		body: release.body,
 		owner: github.repository.owner,

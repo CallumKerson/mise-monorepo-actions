@@ -261,6 +261,51 @@ describe('release/prepare', () => {
       expect(logged('info')).toContain('web: updated pull request #1 for 1.3.0')
     })
 
+    it("updates it when prepare-release's output changes but the version doesn't", async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      await repo.git('reset', '--hard', '--quiet')
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({
+          'apps/web/mise.toml': preparingTasks('1.2.0')
+            .replace('Fixed a bug', 'Fixed two bugs')
+            .replace('rm -f OLD.md', 'printf "new\\n" > NEW.md')
+        })
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('updated')
+      expect(github.repository.pullRequests).toMatchObject([
+        {
+          body: 'Notes for web-v1.2.0\n\n- Fixed two bugs',
+          title: 'chore(release): web v1.2.0'
+        }
+      ])
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(github.repository.commits.get(head)).toMatchObject({
+        additions: {
+          'apps/web/NEW.md': 'new\n',
+          'apps/web/VERSION': '1.2.0\n'
+        },
+        deletions: []
+      })
+    })
+
     it('leaves it alone, with a warning, while it is in a merge queue', async () => {
       expect.hasAssertions()
 
@@ -341,6 +386,35 @@ describe('release/prepare', () => {
       )
       expect(logged('warning')).toContain(
         'web: skipped, as GitHub refused to reset release/web: Cannot update this protected ref.; the next push retries it'
+      )
+    })
+
+    it('skips it, warning that the token may lack contents write permission, when GitHub forbids the reset', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      github.repository.readOnly = true
+      await repo.git('reset', '--hard', '--quiet')
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
+      )
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('skipped')
+      expect(logged('warning')).toContain(
+        'web: skipped, as GitHub refused to reset release/web: Resource not accessible by integration (the token may lack contents write permission); the next push retries it'
       )
     })
   })

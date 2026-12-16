@@ -80,4 +80,5 @@ jobs:
 
 Its outputs are the `version`, the `pull-request-number` and
 `pull-request-url`, and the `operation`: `created`, `updated`, `unchanged` or
+`skipped`. The `version` is the proposed version, also when the `operation` is
 `skipped`.

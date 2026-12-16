@@ -79,6 +79,8 @@ interface FakeRepository {
   releases: FakeRelease[]
   /** Branches, such as `release/web`, that rules stop anyone moving */
   protectedBranches: Set<string>
+  /** Whether the token lacks contents write permission, so no ref moves */
+  readOnly: boolean
 }
 
 interface FakeGitHub {
@@ -288,7 +290,7 @@ const createRef: Handler = (repository, { body }) => {
 
 /**
  * PATCH /repos/{owner}/{repo}/git/refs/{ref}, forced or not. Refuses a
- * protected branch.
+ * protected branch, and any branch when the token is read-only.
  */
 const updateRef: Handler = (repository, { body, params }) => {
   const { force = false, sha } = body as { force?: boolean; sha: string }
@@ -296,6 +298,9 @@ const updateRef: Handler = (repository, { body, params }) => {
   const current = repository.refs.get(name)
   if (current === undefined) {
     return failure(422, 'Reference does not exist')
+  }
+  if (repository.readOnly) {
+    return failure(403, 'Resource not accessible by integration')
   }
   if (repository.protectedBranches.has(name.replace(/^heads\//u, ''))) {
     return failure(422, 'Cannot update this protected ref.')
@@ -594,6 +599,7 @@ const createGitHub = async ({
     owner,
     protectedBranches: new Set(),
     pullRequests: [],
+    readOnly: false,
     refs: new Map([['heads/main', 'a'.repeat(40)]]),
     releases: [],
     token
