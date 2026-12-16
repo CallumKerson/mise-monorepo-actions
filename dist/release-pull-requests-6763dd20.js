@@ -1,89 +1,13 @@
-import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, u as dependenciesOf } from "./core-f6e0f9fe.js";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "fs";
 import { EOL } from "os";
+import { c as require_undici, g as __toESM, l as require_tunnel, m as __commonJSMin, u as dependenciesOf } from "./core-f6e0f9fe.js";
+import { createHash } from "node:crypto";
 import { createRequire as __createRequire } from "node:module";
 function __require() {
 	const require = __createRequire(import.meta.url);
 	__require = () => require;
 	return require;
 }
-// src/packages.ts
-/**
-* Packages: the projects of a Workspace that are released, with the names,
-* tags and paths their release tasks get
-*/
-const pathsFormats = [
-	"space",
-	"comma",
-	"newline",
-	"json"
-];
-/**
-* A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
-* the start of the root package's tags
-*/
-const rootTagPattern = "^v[0-9]";
-/** Fails when two packages share a name, as they would share tags */
-const checkNames = (packages) => {
-	for (const [name, named] of Map.groupBy(packages, (each) => each.name)) if (named.length > 1) throw new Error(`Packages ${named.map((each) => each.root).join(" and ")} are both named ${name}, so they would share tags. Rename one of their folders.`);
-};
-/**
-* Fails when a package's name starts like a root tag, `v` and a digit, as
-* its tags would then read as the root package's
-*/
-const checkNotRootLike = (packages) => {
-	for (const pkg of packages) if (!pkg.isRoot && new RegExp(rootTagPattern, "u").test(pkg.name)) throw new Error(`Package ${pkg.root} is named ${pkg.name}, so its tags, such as ${pkg.name}-v1.0.0, would read as the root package's. Rename its folder so its name doesn't start with v and a digit.`);
-};
-/** The package a project is, named and with its paths */
-const toPackage = (workspace, project, repositoryName) => {
-	const isRoot = project.root === ".";
-	const dependencies = dependenciesOf(workspace, project).map((dependency) => dependency.root);
-	return {
-		isRoot,
-		name: isRoot ? repositoryName : project.root.split("/").at(-1) ?? "",
-		paths: isRoot ? ["."] : [project.root, ...dependencies],
-		root: project.root
-	};
-};
-/**
-* The packages of `workspace`: each project that defines the next-version
-* task, sorted by folder. Fails when two would share a name, when one's
-* name starts like a root tag, or when one lacks the prepare-release task.
-*/
-const readPackages = (workspace, settings) => {
-	const packages = workspace.projects.filter((project) => project.tasks.includes(settings.nextVersionTask)).toSorted((first, second) => first.root.localeCompare(second.root)).map((project) => {
-		const pkg = toPackage(workspace, project, settings.repositoryName);
-		if (!project.tasks.includes(settings.prepareReleaseTask)) throw new Error(`Package ${pkg.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`);
-		return pkg;
-	});
-	checkNames(packages);
-	checkNotRootLike(packages);
-	return packages;
-};
-/** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
-const releaseTag = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`;
-/** A whole root package's tag, `v<version>` */
-const rootTag = /^v\d+\.\d+\.\d+\S*$/u;
-/** A regular expression that matches the package's tags and no others */
-const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
-/** Whether `tag` is a root package's tag, `v<version>` */
-const isRootTag = (tag) => rootTag.test(tag);
-/** Checks that `format` names a paths format */
-const parsePathsFormat = (format) => {
-	if (!pathsFormats.includes(format)) throw new Error(`paths-format is ${format}, but must be one of ${pathsFormats.join(", ")}`);
-	return format;
-};
-/** The package's paths as `RELEASE_PATHS` gives them, in `format` */
-const formatPaths = (pkg, format) => {
-	switch (format) {
-		case "comma": return pkg.paths.join(",");
-		case "newline": return pkg.paths.join("\n");
-		case "json": return JSON.stringify(pkg.paths);
-		case "space": return pkg.paths.join(" ");
-		default: throw new Error(`Unknown paths format ${String(format)}`);
-	}
-};
 // src/repository.ts
 /** Reads the repository from `GITHUB_REPOSITORY` and `GITHUB_SERVER_URL` */
 const currentRepository = () => {
@@ -3671,19 +3595,7 @@ new Context();
 function getOctokit(token, options, ...additionalPlugins) {
 	return new (GitHub.plugin(...additionalPlugins))(getOctokitOptions(token, options));
 }
-// src/release-pull-requests.ts
-/**
-* Release pull requests: everything the release actions know about the
-* GitHub side, from the release pull requests to tagging, drafting and
-* publishing releases. It is the only module that talks to the GitHub API.
-*/
-/** HTTP statuses from 400 up to 500 are client errors */
-const firstClientError = 400;
-const firstServerError = 500;
-/** The status GitHub gives for a missing ref */
-const notFound = 404;
-/** The status GitHub gives when the token lacks a permission */
-const forbidden = 403;
+// src/github/client.ts
 /** The release branch could not be written and a later push can retry */
 var SkipReleaseError = class extends Error {
 	name = "SkipReleaseError";
@@ -3699,13 +3611,6 @@ const connect = (token) => ({
 const releaseBranch = (pkg) => `release/${pkg.name}`;
 /** The title, and commit message, of the package's release of `version` */
 const releaseTitle = (pkg, version) => pkg.isRoot ? `chore(release): v${version}` : `chore(release): ${pkg.name} v${version}`;
-/** The version in a release pull request's title. Fails when there is none. */
-const parseReleaseTitle = (pkg, title) => {
-	const prefix = releaseTitle(pkg, "");
-	const version = title.startsWith(prefix) ? title.slice(prefix.length) : "";
-	if (!/^\d+\.\d+\.\d+\S*$/u.test(version)) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}"`);
-	return version;
-};
 /** The base branch for release pull requests across all packages */
 const defaultBranch = async ({ octokit, repository }) => {
 	const { data } = await octokit.rest.repos.get({
@@ -3718,6 +3623,200 @@ const defaultBranch = async ({ octokit, repository }) => {
 const releaseBase = async (github) => {
 	github.releaseBase ??= defaultBranch(github);
 	return github.releaseBase;
+};
+/** The branch and its head commit */
+const branchHead = async (github, branch) => {
+	const { data: ref } = await github.octokit.rest.git.getRef({
+		owner: github.repository.owner,
+		ref: `heads/${branch}`,
+		repo: github.repository.name
+	});
+	return {
+		branch,
+		sha: ref.object.sha
+	};
+};
+/** Prepare against the same branch used to find pending releases */
+const releaseBaseHead = async (github) => branchHead(github, await releaseBase(github));
+// src/packages.ts
+/**
+* Packages: the projects of a Workspace that are released, with the names,
+* tags and paths their release tasks get
+*/
+const pathsFormats = [
+	"space",
+	"comma",
+	"newline",
+	"json"
+];
+/**
+* A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
+* the start of the root package's tags
+*/
+const rootTagPattern = "^v[0-9]";
+/** Fails when two packages share a name, as they would share tags */
+const checkNames = (packages) => {
+	for (const [name, named] of Map.groupBy(packages, (each) => each.name)) if (named.length > 1) throw new Error(`Packages ${named.map((each) => each.root).join(" and ")} are both named ${name}, so they would share tags. Rename one of their folders.`);
+};
+/**
+* Fails when a package's name starts like a root tag, `v` and a digit, as
+* its tags would then read as the root package's
+*/
+const checkNotRootLike = (packages) => {
+	for (const pkg of packages) if (!pkg.isRoot && new RegExp(rootTagPattern, "u").test(pkg.name)) throw new Error(`Package ${pkg.root} is named ${pkg.name}, so its tags, such as ${pkg.name}-v1.0.0, would read as the root package's. Rename its folder so its name doesn't start with v and a digit.`);
+};
+/** The package a project is, named and with its paths */
+const toPackage = (workspace, project, repositoryName) => {
+	const isRoot = project.root === ".";
+	const dependencies = dependenciesOf(workspace, project).map((dependency) => dependency.root);
+	return {
+		isRoot,
+		name: isRoot ? repositoryName : project.root.split("/").at(-1) ?? "",
+		paths: isRoot ? ["."] : [project.root, ...dependencies],
+		root: project.root
+	};
+};
+/**
+* The packages of `workspace`: each project that defines the next-version
+* task, sorted by folder. Fails when two would share a name, when one's
+* name starts like a root tag, or when one lacks the prepare-release task.
+*/
+const readPackages = (workspace, settings) => {
+	const packages = workspace.projects.filter((project) => project.tasks.includes(settings.nextVersionTask)).toSorted((first, second) => first.root.localeCompare(second.root)).map((project) => {
+		const pkg = toPackage(workspace, project, settings.repositoryName);
+		if (!project.tasks.includes(settings.prepareReleaseTask)) throw new Error(`Package ${pkg.name} (${project.root}) defines ${settings.nextVersionTask} but not ${settings.prepareReleaseTask}`);
+		return pkg;
+	});
+	checkNames(packages);
+	checkNotRootLike(packages);
+	return packages;
+};
+/** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
+const releaseTag = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`;
+/** A whole root package's tag, `v<version>` */
+const rootTag = /^v\d+\.\d+\.\d+\S*$/u;
+/** A regular expression that matches the package's tags and no others */
+const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
+/** Whether `tag` is a root package's tag, `v<version>` */
+const isRootTag = (tag) => rootTag.test(tag);
+/** Checks that `format` names a paths format */
+const parsePathsFormat = (format) => {
+	if (!pathsFormats.includes(format)) throw new Error(`paths-format is ${format}, but must be one of ${pathsFormats.join(", ")}`);
+	return format;
+};
+/** The package's paths as `RELEASE_PATHS` gives them, in `format` */
+const formatPaths = (pkg, format) => {
+	switch (format) {
+		case "comma": return pkg.paths.join(",");
+		case "newline": return pkg.paths.join("\n");
+		case "json": return JSON.stringify(pkg.paths);
+		case "space": return pkg.paths.join(" ");
+		default: throw new Error(`Unknown paths format ${String(format)}`);
+	}
+};
+// src/github/releases.ts
+/**
+* The release for `tag`, draft or published, or null. GitHub's lookup by tag
+* skips drafts, so this searches the list of releases.
+*/
+const findRelease = async ({ octokit, repository }, tag) => {
+	return (await octokit.paginate(octokit.rest.repos.listReleases, {
+		owner: repository.owner,
+		per_page: 100,
+		repo: repository.name
+	})).filter((release) => release.tag_name === tag).map((release) => ({
+		draft: release.draft,
+		id: release.id,
+		tag,
+		url: release.html_url
+	})).at(0) ?? null;
+};
+/**
+* The title of the package's release of `version`: `v<version>` for the root
+* package, else `<name> v<version>`
+*/
+const releaseName = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name} v${version}`;
+/**
+* The commit the tag `tag` names, lightweight or annotated, or `null` when
+* there is no such tag
+*/
+const taggedCommit = async ({ octokit, repository }, tag) => {
+	const repo = {
+		owner: repository.owner,
+		repo: repository.name
+	};
+	const ref = await octokit.rest.git.getRef({
+		...repo,
+		ref: `tags/${tag}`
+	}).catch((error) => {
+		if (statusOf(error) === 404) return null;
+		throw error;
+	});
+	if (ref === null) return null;
+	const { object } = ref.data;
+	if (object.type !== "tag") return object.sha;
+	const { data } = await octokit.rest.git.getTag({
+		...repo,
+		tag_sha: object.sha
+	});
+	return data.object.sha;
+};
+/**
+* Creates the tag `tag` at `sha`, unless it exists. Returns the commit the tag
+* names, which for an existing tag may be another.
+*/
+const createTag = async (github, { sha, tag }) => {
+	const tagged = await taggedCommit(github, tag);
+	if (tagged !== null) return tagged;
+	await github.octokit.rest.git.createRef({
+		owner: github.repository.owner,
+		ref: `refs/tags/${tag}`,
+		repo: github.repository.name,
+		sha
+	});
+	return sha;
+};
+/**
+* Drafts the package's release of the merged release: titled `v<version>`
+* for the root package, else `<name> v<version>`, with the release pull
+* request's body as its notes
+*/
+const draftRelease = async ({ octokit, repository }, pkg, merged) => {
+	const { data } = await octokit.rest.repos.createRelease({
+		body: merged.pullRequest.body,
+		draft: true,
+		name: releaseName(pkg, merged.version),
+		owner: repository.owner,
+		repo: repository.name,
+		tag_name: merged.tag
+	});
+	return {
+		draft: true,
+		id: data.id,
+		tag: merged.tag,
+		url: data.html_url
+	};
+};
+/**
+* Publishes the draft `release`, marking it latest only when it is the root
+* package's, so a package's release never takes the repository's latest
+*/
+const publishRelease = async ({ octokit, repository }, release) => {
+	await octokit.rest.repos.updateRelease({
+		draft: false,
+		make_latest: isRootTag(release.tag) ? "true" : "false",
+		owner: repository.owner,
+		release_id: release.id,
+		repo: repository.name
+	});
+};
+// src/github/pull-requests.ts
+/** The version in a release pull request's title. Fails when there is none. */
+const parseReleaseTitle = (pkg, title) => {
+	const prefix = releaseTitle(pkg, "");
+	const version = title.startsWith(prefix) ? title.slice(prefix.length) : "";
+	if (!/^\d+\.\d+\.\d+\S*$/u.test(version)) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}"`);
+	return version;
 };
 /** The package's latest release pull request merged into the default branch */
 const latestMergedPullRequest = async (github, pkg) => {
@@ -3736,22 +3835,6 @@ const latestMergedPullRequest = async (github, pkg) => {
 		number: latest.number,
 		title: latest.title,
 		url: latest.html_url
-	})).at(0) ?? null;
-};
-/**
-* The release for `tag`, draft or published, or null. GitHub's lookup by tag
-* skips drafts, so this searches the list of releases.
-*/
-const findRelease = async ({ octokit, repository }, tag) => {
-	return (await octokit.paginate(octokit.rest.repos.listReleases, {
-		owner: repository.owner,
-		per_page: 100,
-		repo: repository.name
-	})).filter((release) => release.tag_name === tag).map((release) => ({
-		draft: release.draft,
-		id: release.id,
-		tag,
-		url: release.html_url
 	})).at(0) ?? null;
 };
 /**
@@ -3806,20 +3889,26 @@ const openPullRequest = async (github, pkg, base) => {
 		url: open.html_url
 	})).at(0) ?? null;
 };
-/** The branch and its head commit */
-const branchHead = async (github, branch) => {
-	const { data: ref } = await github.octokit.rest.git.getRef({
-		owner: github.repository.owner,
-		ref: `heads/${branch}`,
-		repo: github.repository.name
-	});
-	return {
-		branch,
-		sha: ref.object.sha
-	};
+const mergeQueueQuery = `
+query MergeQueue($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { isInMergeQueue }
+  }
+}`;
+/** Whether the pull request is in its base branch's merge queue */
+const isInMergeQueue = async ({ octokit, repository }, pullRequest) => {
+	return (await octokit.graphql(mergeQueueQuery, {
+		name: repository.name,
+		number: pullRequest.number,
+		owner: repository.owner
+	})).repository.pullRequest.isInMergeQueue;
 };
-/** Prepare against the same branch used to find pending releases */
-const releaseBaseHead = async (github) => branchHead(github, await releaseBase(github));
+// src/github/proposals.ts
+/** HTTP statuses from 400 up to 500 are client errors */
+const firstClientError = 400;
+const firstServerError = 500;
+/** The status GitHub gives when the token lacks a permission */
+const forbidden = 403;
 /**
 * Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
 * GitHub refuses to move it.
@@ -3857,7 +3946,7 @@ const resetBranch = async (github, head) => {
 			ref: `heads/${head.branch}`
 		});
 	} catch (error) {
-		if (statusOf(error) !== notFound) throw error;
+		if (statusOf(error) !== 404) throw error;
 		await github.octokit.rest.git.createRef({
 			...repo,
 			ref: `refs/heads/${head.branch}`,
@@ -3866,20 +3955,6 @@ const resetBranch = async (github, head) => {
 		return;
 	}
 	await forceBranch(github, head);
-};
-const mergeQueueQuery = `
-query MergeQueue($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) { isInMergeQueue }
-  }
-}`;
-/** Whether the pull request is in its base branch's merge queue */
-const isInMergeQueue = async ({ octokit, repository }, pullRequest) => {
-	return (await octokit.graphql(mergeQueueQuery, {
-		name: repository.name,
-		number: pullRequest.number,
-		owner: repository.owner
-	})).repository.pullRequest.isInMergeQueue;
 };
 const commitMutation = `
 mutation Commit($input: CreateCommitOnBranchInput!) {
@@ -4011,83 +4086,4 @@ const updateReleasePullRequest = async (github, pkg, { pullRequest, release }) =
 		title
 	};
 };
-/**
-* The title of the package's release of `version`: `v<version>` for the root
-* package, else `<name> v<version>`
-*/
-const releaseName = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name} v${version}`;
-/**
-* The commit the tag `tag` names, lightweight or annotated, or `null` when
-* there is no such tag
-*/
-const taggedCommit = async ({ octokit, repository }, tag) => {
-	const repo = {
-		owner: repository.owner,
-		repo: repository.name
-	};
-	const ref = await octokit.rest.git.getRef({
-		...repo,
-		ref: `tags/${tag}`
-	}).catch((error) => {
-		if (statusOf(error) === notFound) return null;
-		throw error;
-	});
-	if (ref === null) return null;
-	const { object } = ref.data;
-	if (object.type !== "tag") return object.sha;
-	const { data } = await octokit.rest.git.getTag({
-		...repo,
-		tag_sha: object.sha
-	});
-	return data.object.sha;
-};
-/**
-* Creates the tag `tag` at `sha`, unless it exists. Returns the commit the tag
-* names, which for an existing tag may be another.
-*/
-const createTag = async (github, { sha, tag }) => {
-	const tagged = await taggedCommit(github, tag);
-	if (tagged !== null) return tagged;
-	await github.octokit.rest.git.createRef({
-		owner: github.repository.owner,
-		ref: `refs/tags/${tag}`,
-		repo: github.repository.name,
-		sha
-	});
-	return sha;
-};
-/**
-* Drafts the package's release of the merged release: titled `v<version>`
-* for the root package, else `<name> v<version>`, with the release pull
-* request's body as its notes
-*/
-const draftRelease = async ({ octokit, repository }, pkg, merged) => {
-	const { data } = await octokit.rest.repos.createRelease({
-		body: merged.pullRequest.body,
-		draft: true,
-		name: releaseName(pkg, merged.version),
-		owner: repository.owner,
-		repo: repository.name,
-		tag_name: merged.tag
-	});
-	return {
-		draft: true,
-		id: data.id,
-		tag: merged.tag,
-		url: data.html_url
-	};
-};
-/**
-* Publishes the draft `release`, marking it latest only when it is the root
-* package's, so a package's release never takes the repository's latest
-*/
-const publishRelease = async ({ octokit, repository }, release) => {
-	await octokit.rest.repos.updateRelease({
-		draft: false,
-		make_latest: isRootTag(release.tag) ? "true" : "false",
-		owner: repository.owner,
-		release_id: release.id,
-		repo: repository.name
-	});
-};
-export { readPackages as _, findMergedRelease as a, holdsRelease as c, openReleasePullRequest as d, publishRelease as f, parsePathsFormat as g, formatPaths as h, draftRelease as i, isInMergeQueue as l, updateReleasePullRequest as m, connect as n, findPendingRelease as o, releaseBaseHead as p, createTag as r, findRelease as s, SkipReleaseError as t, openPullRequest as u, releaseTag as v, releaseTagPattern as y };
+export { SkipReleaseError as _, findPendingRelease as a, createTag as c, publishRelease as d, formatPaths as f, releaseTagPattern as g, releaseTag as h, findMergedRelease as i, draftRelease as l, readPackages as m, openReleasePullRequest as n, isInMergeQueue as o, parsePathsFormat as p, updateReleasePullRequest as r, openPullRequest as s, holdsRelease as t, findRelease as u, connect as v, releaseBaseHead as y };

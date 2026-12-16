@@ -34,7 +34,10 @@ with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
 fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
 HTTP server holding one in-memory repository; `__fixtures__/mise.ts` puts a
 fake or missing mise on PATH. Only
-`src/release-pull-requests.ts` talks to the GitHub API.
+`src/release-pull-requests.ts` exposes the GitHub interface to the actions.
+Its private modules in `src/github/` handle the shared client and branch
+lookup, pull request discovery, release proposal writes, and tag and release
+operations. The client belongs to one action invocation.
 
 ## Agent skills
 
