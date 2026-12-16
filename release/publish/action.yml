@@ -1,0 +1,26 @@
+name: Release publish
+description: >-
+  Publishes the draft release for one tag of a mise monorepo, once the jobs
+  that build its assets have passed
+author: Callum Kerson
+
+inputs:
+  token:
+    description: >-
+      A token that can publish releases, ideally a GitHub App's, so that
+      publishing starts your `release: published` workflows
+    required: true
+  tag:
+    description: >-
+      The tag of the draft release to publish, as `release/draft` lists it
+    required: true
+
+outputs:
+  operation:
+    description: >-
+      `published` when it published the draft, or `unchanged` when the
+      release was published already
+
+runs:
+  using: node24
+  main: ../../dist/release-publish.js

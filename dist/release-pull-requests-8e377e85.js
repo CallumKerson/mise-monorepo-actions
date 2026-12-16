@@ -19,9 +19,21 @@ const pathsFormats = [
 	"newline",
 	"json"
 ];
+/**
+* A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
+* the start of the root package's tags
+*/
+const rootTagPattern = "^v[0-9]";
 /** Fails when two packages share a name, as they would share tags */
 const checkNames = (packages) => {
 	for (const [name, named] of Map.groupBy(packages, (each) => each.name)) if (named.length > 1) throw new Error(`Packages ${named.map((each) => each.root).join(" and ")} are both named ${name}, so they would share tags. Rename one of their folders.`);
+};
+/**
+* Fails when a package's name starts like a root tag, `v` and a digit, as
+* its tags would then read as the root package's
+*/
+const checkNotRootLike = (packages) => {
+	for (const pkg of packages) if (!pkg.isRoot && new RegExp(rootTagPattern, "u").test(pkg.name)) throw new Error(`Package ${pkg.root} is named ${pkg.name}, so its tags, such as ${pkg.name}-v1.0.0, would read as the root package's. Rename its folder so its name doesn't start with v and a digit.`);
 };
 /** The package a project is, named and with its paths */
 const toPackage = (workspace, project, repositoryName) => {
@@ -36,8 +48,8 @@ const toPackage = (workspace, project, repositoryName) => {
 };
 /**
 * The packages of `workspace`: each project that defines the next-version
-* task, sorted by folder. Fails when two would share a name, or when one
-* lacks the prepare-release task.
+* task, sorted by folder. Fails when two would share a name, when one's
+* name starts like a root tag, or when one lacks the prepare-release task.
 */
 const readPackages = (workspace, settings) => {
 	const packages = workspace.projects.filter((project) => project.tasks.includes(settings.nextVersionTask)).toSorted((first, second) => first.root.localeCompare(second.root)).map((project) => {
@@ -46,12 +58,17 @@ const readPackages = (workspace, settings) => {
 		return pkg;
 	});
 	checkNames(packages);
+	checkNotRootLike(packages);
 	return packages;
 };
 /** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
 const releaseTag = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`;
+/** A whole root package's tag, `v<version>` */
+const rootTag = /^v\d+\.\d+\.\d+\S*$/u;
 /** A regular expression that matches the package's tags and no others */
-const releaseTagPattern = (pkg) => pkg.isRoot ? "^v[0-9]" : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
+const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
+/** Whether `tag` is a root package's tag, `v<version>` */
+const isRootTag = (tag) => rootTag.test(tag);
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format) => {
 	if (!pathsFormats.includes(format)) throw new Error(`paths-format is ${format}, but must be one of ${pathsFormats.join(", ")}`);
@@ -3657,7 +3674,8 @@ function getOctokit(token, options, ...additionalPlugins) {
 // src/release-pull-requests.ts
 /**
 * Release pull requests: everything the release actions know about the
-* GitHub side. It is the only module that talks to the GitHub API.
+* GitHub side, from the release pull requests to tagging, drafting and
+* publishing releases. It is the only module that talks to the GitHub API.
 */
 /** HTTP statuses from 400 up to 500 are client errors */
 const firstClientError = 400;
@@ -4040,4 +4058,17 @@ const draftRelease = async ({ octokit, repository }, pkg, merged) => {
 		url: data.html_url
 	};
 };
-export { releaseTag as _, draftRelease as a, holdsRelease as c, openReleasePullRequest as d, releaseBranch as f, readPackages as g, parsePathsFormat as h, defaultBranchHead as i, isInMergeQueue as l, formatPaths as m, connect as n, findMergedRelease as o, updateReleasePullRequest as p, createTag as r, findPendingRelease as s, ResetRefusedError as t, openPullRequest as u, releaseTagPattern as v };
+/**
+* Publishes the draft `release`, marking it latest only when it is the root
+* package's, so a package's release never takes the repository's latest
+*/
+const publishRelease = async ({ octokit, repository }, release) => {
+	await octokit.rest.repos.updateRelease({
+		draft: false,
+		make_latest: isRootTag(release.tag) ? "true" : "false",
+		owner: repository.owner,
+		release_id: release.id,
+		repo: repository.name
+	});
+};
+export { parsePathsFormat as _, draftRelease as a, releaseTagPattern as b, findRelease as c, openPullRequest as d, openReleasePullRequest as f, formatPaths as g, updateReleasePullRequest as h, defaultBranchHead as i, holdsRelease as l, releaseBranch as m, connect as n, findMergedRelease as o, publishRelease as p, createTag as r, findPendingRelease as s, ResetRefusedError as t, isInMergeQueue as u, readPackages as v, releaseTag as y };

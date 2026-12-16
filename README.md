@@ -121,3 +121,189 @@ Its outputs are the `version`, the `pull-request-number` and
 `pull-request-url`, and the `operation`: `created`, `updated`, `unchanged` or
 `skipped`. The `version` is the proposed version, also when the `operation` is
 `skipped`.
+
+## Publishing releases
+
+`release/publish` publishes the draft release for one `tag`, so call it once
+per package, after that package's asset and signing jobs. Its `operation`
+output is `published`, or `unchanged` when the release was published already,
+so a rerun does no harm. A tag with no release fails the action. Only a root
+package's release (`v<version>`) is marked as the repository's latest, so a
+library's patch release is never marked the repository's latest release.
+Give it a GitHub App's token too: a release published with `GITHUB_TOKEN`
+starts no `release: published` workflows.
+
+`release/publish` checks no jobs itself. Gate it in your workflow with
+`needs` on the jobs that build the package's assets, and this `if`:
+
+```yaml
+if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+```
+
+It publishes once every job it needs has succeeded or been skipped, and
+never after a failure or a cancelled run. There are three ways to lay the
+jobs out per package; each starts from the `draft` job above.
+
+### One job per package
+
+Write each package's asset and publish jobs out by hand, and run them only
+when `release/draft` lists the package:
+
+```yaml
+  web-assets:
+    needs: draft
+    if: contains(fromJSON(needs.draft.outputs.releases).*.package, 'web')
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        env:
+          RELEASES: ${{ needs.draft.outputs.releases }}
+        run: >-
+          jq -r '.[] | select(.package == "web") | "tag=\(.tag)"'
+          <<< "$RELEASES" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+      - uses: jdx/mise-action@v5
+      - run: mise run //apps/web:build
+      # Upload and sign the assets here
+
+  web-publish:
+    needs: [draft, web-assets]
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure')
+      && contains(fromJSON(needs.draft.outputs.releases).*.package, 'web') }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+        with:
+          tag: ${{ needs.web-assets.outputs.tag }}
+          token: ${{ steps.app-token.outputs.token }}
+```
+
+Each package gets its own jobs, environments and secrets, and one package's
+failed build holds back only its own release. The workflow grows with every
+package, and a new package needs new jobs before it can be published.
+
+### A reusable workflow per package
+
+Put the asset and publish jobs in a reusable workflow that takes the tag, and
+call it over `release/draft`'s output as a matrix:
+
+```yaml
+  release:
+    needs: draft
+    if: needs.draft.outputs.releases != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.draft.outputs.releases) }}
+    uses: ./.github/workflows/release-package.yaml
+    with:
+      package: ${{ matrix.package }}
+      tag: ${{ matrix.tag }}
+    secrets: inherit
+```
+
+Inside `release-package.yaml`, the publish job `needs` the asset jobs and
+uses the gate above:
+
+```yaml
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: jdx/mise-action@v5
+      - run: mise run //apps/${{ inputs.package }}:build
+      # Upload and sign the assets here
+
+  publish:
+    needs: assets
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          tag: ${{ inputs.tag }}
+```
+
+Each matrix entry runs the whole reusable workflow, so
+one package's failed build holds back only its own release, and a new package
+needs no change. Every package shares the same jobs, though, so asset tasks
+must have the same names in every package, or the jobs must branch on
+`inputs.package`. Signing tools that rely on the workflow's identity, such as
+artefact attestations, see the reusable workflow's, which matters if your
+verification policy names the calling workflow.
+
+### A plain chained matrix
+
+Run the asset jobs and the publish jobs as two matrices over the same list:
+
+```yaml
+  assets:
+    needs: draft
+    if: needs.draft.outputs.releases != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.draft.outputs.releases) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.tag }}
+      - uses: jdx/mise-action@v5
+      # Build, upload and sign the assets of ${{ matrix.package }} here
+
+  publish:
+    needs: [draft, assets]
+    if: >-
+      ${{ !cancelled() && !contains(needs.*.result, 'failure')
+      && needs.draft.outputs.releases != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.draft.outputs.releases) }}
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@release-v1
+        with:
+          tag: ${{ matrix.tag }}
+          token: ${{ steps.app-token.outputs.token }}
+```
+
+It is the shortest, and all in one file. But `needs` sees a matrix job's
+result as a whole, so one package's failed build holds back every package's
+release until a rerun passes. Pick it when your packages release together
+anyway.

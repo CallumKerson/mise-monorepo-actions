@@ -13,7 +13,8 @@ export default defineConfig({
     affected: 'affected/index.ts',
     'release-draft': 'release/draft/index.ts',
     'release-plan': 'release/plan/index.ts',
-    'release-prepare': 'release/prepare/index.ts'
+    'release-prepare': 'release/prepare/index.ts',
+    'release-publish': 'release/publish/index.ts'
   },
   // Keep dist/<action>.js rather than .mjs
   fixedExtension: false,
