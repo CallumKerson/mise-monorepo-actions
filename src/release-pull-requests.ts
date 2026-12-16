@@ -11,6 +11,21 @@ import { getOctokit } from '@actions/github'
 /** The status GitHub gives for a missing ref */
 const notFound = 404
 
+/** The range of statuses GitHub gives when it refuses a request */
+const clientErrors = { first: 400, last: 499 }
+
+/**
+ * GitHub refused to move a release branch, as a ruleset or branch protection
+ * can. Its message is GitHub's.
+ */
+class ResetRefusedError extends Error {
+  public override name = 'ResetRefusedError'
+}
+
+/** The HTTP status of a failed request, or 0 when it got no reply */
+const statusOf = (error: unknown): number =>
+  (error as { status?: number }).status ?? 0
+
 /** A client for the run's repository */
 interface GitHub {
   octokit: ReturnType<typeof getOctokit>
@@ -198,31 +213,76 @@ const defaultBranchHead = async ({
   return { branch: data.default_branch, sha: ref.object.sha }
 }
 
-/** Points `branch` at `sha`, creating it or force-moving it */
-const resetBranch = async (
+/**
+ * Force-moves the existing `branch` to `sha`. Throws a ResetRefusedError when
+ * GitHub refuses to move it.
+ */
+const forceBranch = async (
   { octokit, repository }: GitHub,
   { branch, sha }: BranchHead
 ): Promise<void> => {
-  const repo = { owner: repository.owner, repo: repository.name }
   try {
-    await octokit.rest.git.getRef({ ...repo, ref: `heads/${branch}` })
+    await octokit.rest.git.updateRef({
+      force: true,
+      owner: repository.owner,
+      ref: `heads/${branch}`,
+      repo: repository.name,
+      sha
+    })
   } catch (error: unknown) {
-    if ((error as { status?: number }).status !== notFound) {
+    const status = statusOf(error)
+    if (status >= clientErrors.first && status <= clientErrors.last) {
+      throw new ResetRefusedError((error as Error).message, { cause: error })
+    }
+    throw error
+  }
+}
+
+/**
+ * Points `branch` at `sha`, creating it or force-moving it. Throws a
+ * ResetRefusedError when GitHub refuses to move it.
+ */
+const resetBranch = async (github: GitHub, head: BranchHead): Promise<void> => {
+  const repo = { owner: github.repository.owner, repo: github.repository.name }
+  try {
+    await github.octokit.rest.git.getRef({
+      ...repo,
+      ref: `heads/${head.branch}`
+    })
+  } catch (error: unknown) {
+    if (statusOf(error) !== notFound) {
       throw error
     }
-    await octokit.rest.git.createRef({
+    await github.octokit.rest.git.createRef({
       ...repo,
-      ref: `refs/heads/${branch}`,
-      sha
+      ref: `refs/heads/${head.branch}`,
+      sha: head.sha
     })
     return
   }
-  await octokit.rest.git.updateRef({
-    ...repo,
-    force: true,
-    ref: `heads/${branch}`,
-    sha
+  await forceBranch(github, head)
+}
+
+const mergeQueueQuery = `
+query MergeQueue($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { isInMergeQueue }
+  }
+}`
+
+/** Whether the pull request is in its base branch's merge queue */
+const isInMergeQueue = async (
+  { octokit, repository }: GitHub,
+  pullRequest: PullRequest
+): Promise<boolean> => {
+  const result = await octokit.graphql<{
+    repository: { pullRequest: { isInMergeQueue: boolean } }
+  }>(mergeQueueQuery, {
+    name: repository.name,
+    number: pullRequest.number,
+    owner: repository.owner
   })
+  return result.repository.pullRequest.isInMergeQueue
 }
 
 const commitMutation = `
@@ -340,6 +400,26 @@ const holdsRelease = async (
 }
 
 /**
+ * Points `release/<name>` at the default branch's head and commits the
+ * release's changes on it. Returns the default branch and the new commit.
+ */
+const commitRelease = async (
+  github: GitHub,
+  pkg: Package,
+  release: ProposedRelease
+): Promise<{ base: BranchHead; headSha: string }> => {
+  const base = await defaultBranchHead(github)
+  const branch = releaseBranch(pkg)
+  await resetBranch(github, { branch, sha: base.sha })
+  const headSha = await commitChanges(
+    github,
+    { branch, sha: base.sha },
+    { changes: release.changes, message: releaseTitle(pkg, release.version) }
+  )
+  return { base, headSha }
+}
+
+/**
  * Opens the package's release pull request: points `release/<name>` at the
  * default branch's head, commits the release's changes on it and opens a
  * pull request into the default branch
@@ -349,19 +429,12 @@ const openReleasePullRequest = async (
   pkg: Package,
   release: ProposedRelease
 ): Promise<PullRequest> => {
-  const base = await defaultBranchHead(github)
-  const branch = releaseBranch(pkg)
+  const { base, headSha } = await commitRelease(github, pkg, release)
   const title = releaseTitle(pkg, release.version)
-  await resetBranch(github, { branch, sha: base.sha })
-  const headSha = await commitChanges(
-    github,
-    { branch, sha: base.sha },
-    { changes: release.changes, message: title }
-  )
   const { data } = await github.octokit.rest.pulls.create({
     base: base.branch,
     body: release.body,
-    head: branch,
+    head: releaseBranch(pkg),
     owner: github.repository.owner,
     repo: github.repository.name,
     title
@@ -376,20 +449,48 @@ const openReleasePullRequest = async (
   }
 }
 
+/**
+ * Updates the open release pull request to hold `release`: resets
+ * `release/<name>` to the default branch's head, commits the release's
+ * changes again and sets the title and body
+ */
+const updateReleasePullRequest = async (
+  github: GitHub,
+  pkg: Package,
+  {
+    pullRequest,
+    release
+  }: { pullRequest: PullRequest; release: ProposedRelease }
+): Promise<PullRequest> => {
+  const { headSha } = await commitRelease(github, pkg, release)
+  const title = releaseTitle(pkg, release.version)
+  await github.octokit.rest.pulls.update({
+    body: release.body,
+    owner: github.repository.owner,
+    pull_number: pullRequest.number,
+    repo: github.repository.name,
+    title
+  })
+  return { ...pullRequest, body: release.body, headSha, title }
+}
+
 export {
+  ResetRefusedError,
   commitChanges,
   connect,
   defaultBranchHead,
   findPendingRelease,
   findRelease,
   holdsRelease,
+  isInMergeQueue,
   latestMergedPullRequest,
   openPullRequest,
   openReleasePullRequest,
   parseReleaseTitle,
   releaseBranch,
   releaseTitle,
-  resetBranch
+  resetBranch,
+  updateReleasePullRequest
 }
 export type {
   BranchHead,

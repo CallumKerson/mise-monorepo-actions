@@ -21,6 +21,14 @@ root package, and its body is whatever `prepare-release` prints. When the
 checkout is no longer the default branch's head, it skips the package with a
 warning, as the run for the newer push prepares it.
 
+Each package has at most one release pull request. When one is open and its
+title, body or files no longer match, `release/prepare` resets
+`release/<name>` to the default branch's head, commits again and updates the
+title and body, even when the version changed. It leaves a pull request in a
+merge queue alone, and skips one whose branch GitHub refuses to reset, such
+as under a ruleset, each with a warning: the next push to the default branch
+retries it.
+
 Pull requests and pushes made with the workflow's own `GITHUB_TOKEN` start no
 workflows, so give both actions a GitHub App's token: then the release pull
 request runs your CI. The App needs read and write access to contents and pull
