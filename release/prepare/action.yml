@@ -22,7 +22,9 @@ inputs:
   prepare-release-task:
     description: >-
       The task that writes a package's release, such as its changelog and
-      version, given `RELEASE_VERSION`. Its stdout is the pull request's body
+      version, given `RELEASE_VERSION`. It can add or edit regular,
+      non-executable files and delete files. Its stdout is the pull
+      request's body
     required: false
     default: prepare-release
   paths-format:
