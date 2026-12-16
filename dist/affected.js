@@ -1,6 +1,7 @@
 import { a as setOutput, d as readWorkspace, f as splitTaskName, i as setFailed, n as getInput, p as capture, r as info, s as summary, t as getBooleanInput } from "./core-f6e0f9fe.js";
 import { a as isShallow, i as fullRunRevisions, n as commitOf, o as mergeBase, r as filesChangedSince, t as allFiles } from "./git-2ea47508.js";
 import { readFile } from "node:fs/promises";
+import { t as checkMise } from "./mise-5dc9aaa8.js";
 import path from "node:path";
 // affected/planner.ts
 /**
@@ -193,19 +194,12 @@ const checkCoverage = (workspace, gateTask) => {
 };
 // affected/preconditions.ts
 /**
-* What the action needs from the workflow before it can plan: mise on PATH and
-* a checkout with full history
+* What the action needs from the workflow before it can plan: a new enough
+* mise on PATH and a checkout with full history
 */
-/** Whether the error is from running a command that isn't on PATH */
-const isMissingCommand = (error) => error instanceof Error && error.cause?.code === "ENOENT";
 /** Fails with a message naming the fix when the workflow lacks either */
 const checkPreconditions = async (dir) => {
-	try {
-		await capture("mise", ["--version"], { cwd: dir });
-	} catch (error) {
-		if (isMissingCommand(error)) throw new Error("mise is not on PATH: install it in an earlier step, such as with jdx/mise-action", { cause: error });
-		throw error;
-	}
+	await checkMise(dir);
 	if (await isShallow(dir)) throw new Error("The checkout is shallow: set fetch-depth: 0 on actions/checkout");
 };
 // affected/languages.ts

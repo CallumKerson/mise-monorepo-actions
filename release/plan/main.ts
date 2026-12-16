@@ -12,6 +12,7 @@ import {
   runReleaseTask
 } from '../../src/release-tasks.js'
 import { info, setFailed, setOutput } from '@actions/core'
+import { checkMise } from '../../src/mise.js'
 import { readReleaseInputs } from '../settings.js'
 import { readWorkspace } from '../../src/workspace.js'
 
@@ -53,6 +54,7 @@ const planPackage = async (
 
 /** Plans the releases of the monorepo at `dir` and sets the outputs */
 const plan = async (dir: string): Promise<void> => {
+  await checkMise(dir)
   const inputs = readReleaseInputs()
   const github = connect(inputs.token)
   const packages = readPackages(await readWorkspace(dir), {

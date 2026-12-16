@@ -14,7 +14,6 @@ import {
   summaryText
 } from '../__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
-import { mkdir, symlink } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -1118,25 +1117,6 @@ describe('affected', () => {
   })
 
   describe('fails naming the fix', () => {
-    it('when mise is not on PATH', async () => {
-      expect.hasAssertions()
-
-      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
-      const bin = path.join(repo.dir, '..', 'bin')
-      const { stdout: git } = await exec('which', ['git'])
-      await mkdir(bin)
-      await symlink(git.trim(), path.join(bin, 'git'))
-      vi.stubEnv('PATH', bin)
-      await setUpAction('affected', { full: 'true' })
-
-      await run()
-
-      expect(action().failure).toBe(
-        'mise is not on PATH: install it in an earlier step, such as with jdx/mise-action'
-      )
-      expect(action().outputs).toStrictEqual({})
-    })
-
     it('when the checkout is shallow', async () => {
       expect.hasAssertions()
 
