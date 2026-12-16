@@ -17,6 +17,10 @@ const which = async (command: string): Promise<string> => {
   return stdout.trim()
 }
 
+/** `value` in single quotes, so the shell reads it literally */
+const shellQuote = (value: string): string =>
+  `'${value.replaceAll("'", "'\\''")}'`
+
 /** A new empty folder, removed when the test ends */
 const temporaryBin = async (): Promise<string> => {
   const home = await mkdtemp(path.join(tmpdir(), 'mise-monorepo-actions-bin-'))
@@ -40,9 +44,9 @@ const fakeMise = async (output: string): Promise<void> => {
     [
       '#!/bin/sh',
       'if [ "$1" = --version ]; then',
-      `  printf '%s\\n' ${JSON.stringify(output)}`,
+      `  printf '%s\\n' ${shellQuote(output)}`,
       'else',
-      `  exec ${JSON.stringify(real)} "$@"`,
+      `  exec ${shellQuote(real)} "$@"`,
       'fi',
       ''
     ].join('\n')
