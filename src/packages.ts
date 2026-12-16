@@ -32,12 +32,32 @@ interface PackageSettings {
   prepareReleaseTask: string
 }
 
+/**
+ * A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
+ * the start of the root package's tags
+ */
+const rootTagPattern = '^v[0-9]'
+
 /** Fails when two packages share a name, as they would share tags */
 const checkNames = (packages: Package[]): void => {
   for (const [name, named] of Map.groupBy(packages, (each) => each.name)) {
     if (named.length > 1) {
       throw new Error(
         `Packages ${named.map((each) => each.root).join(' and ')} are both named ${name}, so they would share tags. Rename one of their folders.`
+      )
+    }
+  }
+}
+
+/**
+ * Fails when a package's name starts like a root tag, `v` and a digit, as
+ * its tags would then read as the root package's
+ */
+const checkNotRootLike = (packages: Package[]): void => {
+  for (const pkg of packages) {
+    if (!pkg.isRoot && new RegExp(rootTagPattern, 'u').test(pkg.name)) {
+      throw new Error(
+        `Package ${pkg.root} is named ${pkg.name}, so its tags, such as ${pkg.name}-v1.0.0, would read as the root package's. Rename its folder so its name doesn't start with v and a digit.`
       )
     }
   }
@@ -63,8 +83,8 @@ const toPackage = (
 
 /**
  * The packages of `workspace`: each project that defines the next-version
- * task, sorted by folder. Fails when two would share a name, or when one
- * lacks the prepare-release task.
+ * task, sorted by folder. Fails when two would share a name, when one's
+ * name starts like a root tag, or when one lacks the prepare-release task.
  */
 const readPackages = (
   workspace: Workspace,
@@ -83,18 +103,13 @@ const readPackages = (
     return pkg
   })
   checkNames(packages)
+  checkNotRootLike(packages)
   return packages
 }
 
 /** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
 const releaseTag = (pkg: Package, version: string): string =>
   pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
-
-/**
- * A regular expression, for git-cliff's `RELEASE_TAG_PATTERN`, that matches
- * the start of the root package's tags
- */
-const rootTagPattern = '^v[0-9]'
 
 /** A whole root package's tag, `v<version>` */
 const rootTag = /^v\d+\.\d+\.\d+\S*$/u

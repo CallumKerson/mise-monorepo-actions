@@ -242,6 +242,20 @@ describe('release/plan', () => {
     )
   })
 
+  it("fails when a package's name reads like a root tag", async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({ 'apps/v2/mise.toml': releaseTasks('1.0.0') })
+    await createGitHub()
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBe(
+      "Package apps/v2 is named v2, so its tags, such as v2-v1.0.0, would read as the root package's. Rename its folder so its name doesn't start with v and a digit."
+    )
+  })
+
   describe('release paths', () => {
     it('covers the package and every project it depends on', async () => {
       expect.hasAssertions()
