@@ -79,20 +79,40 @@ const writeRelease = async (
   version
 })
 
-/** Opens the package's release pull request for `release` */
+/**
+ * The outcome of a run whose reset of `release/<name>` GitHub refused: a skip,
+ * with a warning, so the next push retries it. Rethrows any other error.
+ */
+const skipRefused = (
+  pkg: Package,
+  error: unknown,
+  outcome: Omit<Outcome, 'operation'>
+): Outcome => {
+  if (!(error instanceof ResetRefusedError)) {
+    throw error
+  }
+  warning(
+    `${pkg.name}: skipped, as GitHub refused to reset ${releaseBranch(pkg)}: ${error.message}; the next push retries it`
+  )
+  return { ...outcome, operation: 'skipped' }
+}
+
+/**
+ * Opens the package's release pull request for `release`. Skips it when
+ * GitHub refuses to reset a release branch left from an earlier release.
+ */
 const openRelease = async (
   github: GitHub,
   pkg: Package,
   release: ProposedRelease
 ): Promise<Outcome> => {
-  const created = await openReleasePullRequest(github, pkg, release)
-  info(
-    `${pkg.name}: opened pull request #${created.number} for ${release.version}`
-  )
-  return {
-    operation: 'created',
-    pullRequest: created,
-    version: release.version
+  const { version } = release
+  try {
+    const created = await openReleasePullRequest(github, pkg, release)
+    info(`${pkg.name}: opened pull request #${created.number} for ${version}`)
+    return { operation: 'created', pullRequest: created, version }
+  } catch (error: unknown) {
+    return skipRefused(pkg, error, { pullRequest: null, version })
   }
 }
 
@@ -114,13 +134,7 @@ const updateRelease = async (
     info(`${pkg.name}: updated pull request #${open.number} for ${version}`)
     return { operation: 'updated', pullRequest: updated, version }
   } catch (error: unknown) {
-    if (!(error instanceof ResetRefusedError)) {
-      throw error
-    }
-    warning(
-      `${pkg.name}: skipped, as GitHub refused to reset ${releaseBranch(pkg)}: ${error.message} The next push retries it.`
-    )
-    return { operation: 'skipped', pullRequest: open, version }
+    return skipRefused(pkg, error, { pullRequest: open, version })
   }
 }
 

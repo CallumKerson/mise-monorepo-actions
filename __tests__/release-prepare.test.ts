@@ -153,6 +153,35 @@ describe('release/prepare', () => {
       expect(github.repository.commits.get(head)?.parent).toBe(main)
     })
 
+    it('skips it, with a warning, when GitHub refuses to reset a release branch left from an earlier release', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      github.repository.refs.set('heads/release/web', 'b'.repeat(40))
+      github.repository.protectedBranches.add('release/web')
+      await setUpAction('release/prepare', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'skipped',
+        'pull-request-number': '',
+        'pull-request-url': '',
+        version: '1.2.0'
+      })
+      expect(github.repository.refs.get('heads/release/web')).toBe(
+        'b'.repeat(40)
+      )
+      expect(github.repository.pullRequests).toStrictEqual([])
+      expect(logged('warning')).toContain(
+        'web: skipped, as GitHub refused to reset release/web: Cannot update this protected ref.; the next push retries it'
+      )
+    })
+
     it('titles a root package chore(release): v<version>', async () => {
       expect.hasAssertions()
 
@@ -311,7 +340,7 @@ describe('release/prepare', () => {
         'chore(release): web v1.2.0'
       )
       expect(logged('warning')).toContain(
-        'web: skipped, as GitHub refused to reset release/web: Cannot update this protected ref. The next push retries it.'
+        'web: skipped, as GitHub refused to reset release/web: Cannot update this protected ref.; the next push retries it'
       )
     })
   })

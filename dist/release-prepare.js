@@ -29,15 +29,38 @@ const writeRelease = async ({ prepareReleaseTask, settings }, pkg, version) => (
 	changes: await workingTreeChanges(settings.dir),
 	version
 });
-/** Opens the package's release pull request for `release` */
-const openRelease = async (github, pkg, release) => {
-	const created = await openReleasePullRequest(github, pkg, release);
-	info(`${pkg.name}: opened pull request #${created.number} for ${release.version}`);
+/**
+* The outcome of a run whose reset of `release/<name>` GitHub refused: a skip,
+* with a warning, so the next push retries it. Rethrows any other error.
+*/
+const skipRefused = (pkg, error, outcome) => {
+	if (!(error instanceof ResetRefusedError)) throw error;
+	warning(`${pkg.name}: skipped, as GitHub refused to reset ${releaseBranch(pkg)}: ${error.message}; the next push retries it`);
 	return {
-		operation: "created",
-		pullRequest: created,
-		version: release.version
+		...outcome,
+		operation: "skipped"
 	};
+};
+/**
+* Opens the package's release pull request for `release`. Skips it when
+* GitHub refuses to reset a release branch left from an earlier release.
+*/
+const openRelease = async (github, pkg, release) => {
+	const { version } = release;
+	try {
+		const created = await openReleasePullRequest(github, pkg, release);
+		info(`${pkg.name}: opened pull request #${created.number} for ${version}`);
+		return {
+			operation: "created",
+			pullRequest: created,
+			version
+		};
+	} catch (error) {
+		return skipRefused(pkg, error, {
+			pullRequest: null,
+			version
+		});
+	}
 };
 /**
 * Updates the open release pull request to hold `release`. Skips it when
@@ -57,13 +80,10 @@ const updateRelease = async (github, pkg, { open, release }) => {
 			version
 		};
 	} catch (error) {
-		if (!(error instanceof ResetRefusedError)) throw error;
-		warning(`${pkg.name}: skipped, as GitHub refused to reset ${releaseBranch(pkg)}: ${error.message} The next push retries it.`);
-		return {
-			operation: "skipped",
+		return skipRefused(pkg, error, {
 			pullRequest: open,
 			version
-		};
+		});
 	}
 };
 /**
