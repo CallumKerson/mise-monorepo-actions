@@ -3660,6 +3660,9 @@ function getOctokit(token, options, ...additionalPlugins) {
 * Release pull requests: everything the release actions know about the
 * GitHub side. It is the only module that talks to the GitHub API.
 */
+/** HTTP statuses from 400 up to 500 are client errors */
+const firstClientError = 400;
+const firstServerError = 500;
 /** The status GitHub gives for a missing ref */
 const notFound = 404;
 /** The status GitHub gives when the token lacks a permission */
@@ -3782,7 +3785,7 @@ const forceBranch = async ({ octokit, repository }, { branch, sha }) => {
 		});
 	} catch (error) {
 		const status = statusOf(error);
-		if (status >= 400 && status < 500) {
+		if (status >= firstClientError && status < firstServerError) {
 			const { message } = error;
 			throw new ResetRefusedError(status === forbidden ? `${message} (the token may lack contents write permission)` : message, { cause: error });
 		}

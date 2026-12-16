@@ -8,6 +8,10 @@ import type { FileChanges } from './git.js'
 import { createHash } from 'node:crypto'
 import { getOctokit } from '@actions/github'
 
+/** HTTP statuses from 400 up to 500 are client errors */
+const firstClientError = 400
+const firstServerError = 500
+
 /** The status GitHub gives for a missing ref */
 const notFound = 404
 
@@ -232,8 +236,7 @@ const forceBranch = async (
   } catch (error: unknown) {
     const status = statusOf(error)
     // A 4xx is GitHub refusing the move, not failing to answer
-    // oxlint-disable-next-line no-magic-numbers
-    if (status >= 400 && status < 500) {
+    if (status >= firstClientError && status < firstServerError) {
       const { message } = error as Error
       throw new ResetRefusedError(
         status === forbidden
