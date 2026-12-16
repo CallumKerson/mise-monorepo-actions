@@ -990,6 +990,24 @@ describe('affected', () => {
       expect(languages()).toStrictEqual([])
     })
 
+    it.each([
+      ['build.gradle.kts', 'java-kotlin'],
+      ['site/index.html', 'javascript-typescript'],
+      ['site/old.htm', 'javascript-typescript'],
+      ['gem/tool.gemspec', 'ruby']
+    ])('names the language of %s', async (file, language) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await pullRequest(repo)
+      await repo.commit({ [file]: '\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(languages()).toStrictEqual([language])
+    })
+
     it("names a push's languages from its changes since before", async () => {
       expect.hasAssertions()
 
@@ -1051,6 +1069,41 @@ describe('affected', () => {
       expect.hasAssertions()
 
       await createMonorepo({ 'apps/web/mise.toml': tasks('test') })
+      await setUpAction('affected', {
+        'disable-tools-file': '.config/lint.toml',
+        full: 'true'
+      })
+
+      await run()
+
+      expect(action().failure).toBe(
+        'The disable-tools-file input, .config/lint.toml, is no file in the checkout'
+      )
+    })
+
+    it('fails naming the file and input when the file is not TOML', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        '.config/lint.toml': '[tools\n',
+        'apps/web/mise.toml': tasks('test')
+      })
+      await setUpAction('affected', {
+        'disable-tools-file': '.config/lint.toml',
+        full: 'true'
+      })
+
+      await run()
+
+      expect(action().failure).toMatch(
+        /^The disable-tools-file input, \.config\/lint\.toml, is no valid TOML:/u
+      )
+    })
+
+    it('fails on a missing file before checking the projects', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo(pnpmMonorepo({ 'apps/web': [] }))
       await setUpAction('affected', {
         'disable-tools-file': '.config/lint.toml',
         full: 'true'

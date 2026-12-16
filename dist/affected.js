@@ -16917,16 +16917,20 @@ const extensionLanguages = {
 	".cts": "javascript-typescript",
 	".cxx": "c-cpp",
 	".erb": "ruby",
+	".gemspec": "ruby",
 	".go": "go",
 	".h": "c-cpp",
 	".h++": "c-cpp",
 	".hh": "c-cpp",
 	".hpp": "c-cpp",
+	".htm": "javascript-typescript",
+	".html": "javascript-typescript",
 	".hxx": "c-cpp",
 	".java": "java-kotlin",
 	".js": "javascript-typescript",
 	".jsx": "javascript-typescript",
 	".kt": "java-kotlin",
+	".kts": "java-kotlin",
 	".mjs": "javascript-typescript",
 	".mts": "javascript-typescript",
 	".py": "python",
@@ -16944,10 +16948,10 @@ const isWorkflowOrAction = (file) => {
 	if (extension !== ".yml" && extension !== ".yaml") return false;
 	return path$1.posix.dirname(file) === ".github/workflows" || path$1.posix.basename(file, extension) === "action";
 };
-/** The CodeQL language of `file`, or empty if CodeQL doesn't scan it */
-const languageOf = (file) => isWorkflowOrAction(file) ? "actions" : extensionLanguages[path$1.posix.extname(file).toLowerCase()] ?? "";
+/** The CodeQL language of `file`, if CodeQL scans it */
+const languageOf = (file) => isWorkflowOrAction(file) ? "actions" : extensionLanguages[path$1.posix.extname(file).toLowerCase()];
 /** The CodeQL languages of `files`, sorted, each once */
-const codeqlLanguages = (files) => [...new Set(files.map((file) => languageOf(file)))].filter((language) => language !== "").toSorted();
+const codeqlLanguages = (files) => [...new Set(files.flatMap((file) => languageOf(file) ?? []))].toSorted();
 // node_modules/.pnpm/smol-toml@1.9.1/node_modules/smol-toml/dist/error.js
 /*!
 * Copyright (c) Squirrel Chat et al., All rights reserved.
@@ -17788,15 +17792,24 @@ function parse(toml, options = {}) {
 * The tools test jobs can skip: those in a mise config file the caller names,
 * such as one holding only the linters, for `MISE_DISABLE_TOOLS`
 */
+/** The mise config `text` from `file`, parsed */
+const parseConfig = (text, file) => {
+	try {
+		return parse(text);
+	} catch (error) {
+		throw new Error(`The disable-tools-file input, ${file}, is no valid TOML: ${String(error)}`, { cause: error });
+	}
+};
 /**
 * The tools in the mise config file at `file`, relative to `dir`,
-* comma-separated; empty when `file` is
+* comma-separated; empty when `file` is empty
 */
 const readDisableTools = async (dir, file) => {
 	if (file === "") return "";
-	const tools = parse(await readFile(path$1.resolve(dir, file), "utf8").catch((error) => {
+	const text = await readFile(path$1.resolve(dir, file), "utf8").catch((error) => {
 		throw new Error(`The disable-tools-file input, ${file}, is no file in the checkout`, { cause: error });
-	})).tools ?? {};
+	});
+	const tools = parseConfig(text, file).tools ?? {};
 	if (typeof tools !== "object" || Array.isArray(tools)) throw new TypeError(`The tools in ${file} are not a table`);
 	return Object.keys(tools).join(",");
 };
@@ -17849,11 +17862,10 @@ const readTasks = () => {
 /** What the run compares, and why */
 const describeRange = (range) => range.base === "" ? `Full run: every project counts as changed, as ${range.reason}` : `Comparing with ${range.base}, ${range.reason}`;
 /**
-* Sets the outputs for a run of the monorepo at `dir` that compares `range`
-* and runs `matrix`
+* Sets the outputs for a run that compares `range` and runs `matrix`, letting
+* test jobs skip `disableTools`
 */
-const setOutputs = async (dir, range, { matrix }) => {
-	const disableTools = await readDisableTools(dir, getInput("disable-tools-file"));
+const setOutputs = (range, { matrix }, disableTools) => {
 	setOutput("matrix", matrix);
 	setOutput("any", matrix.include.length > 0);
 	setOutput("base", range.base);
@@ -17874,6 +17886,7 @@ const readCheckedWorkspace = async (dir, gateTask) => {
 const planAndOutput = async (dir) => {
 	const tasks = readTasks();
 	await checkPreconditions(dir);
+	const disableTools = await readDisableTools(dir, getInput("disable-tools-file"));
 	const range = await chooseRange(dir, {
 		base: getInput("base"),
 		full: getBooleanInput("full")
@@ -17882,7 +17895,7 @@ const planAndOutput = async (dir) => {
 	info(rangeText);
 	const workspace = await readCheckedWorkspace(dir, tasks.gate);
 	const result = await planRun(workspace, tasks, range.base);
-	await setOutputs(dir, range, result);
+	setOutputs(range, result, disableTools);
 	await writeSummary(rangeText, result, range.base === "");
 };
 const run = async () => {

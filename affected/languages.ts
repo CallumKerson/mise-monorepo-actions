@@ -20,16 +20,20 @@ const extensionLanguages: Record<string, string> = {
   '.cts': 'javascript-typescript',
   '.cxx': 'c-cpp',
   '.erb': 'ruby',
+  '.gemspec': 'ruby',
   '.go': 'go',
   '.h': 'c-cpp',
   '.h++': 'c-cpp',
   '.hh': 'c-cpp',
   '.hpp': 'c-cpp',
+  '.htm': 'javascript-typescript',
+  '.html': 'javascript-typescript',
   '.hxx': 'c-cpp',
   '.java': 'java-kotlin',
   '.js': 'javascript-typescript',
   '.jsx': 'javascript-typescript',
   '.kt': 'java-kotlin',
+  '.kts': 'java-kotlin',
   '.mjs': 'javascript-typescript',
   '.mts': 'javascript-typescript',
   '.py': 'python',
@@ -54,16 +58,14 @@ const isWorkflowOrAction = (file: string): boolean => {
   )
 }
 
-/** The CodeQL language of `file`, or empty if CodeQL doesn't scan it */
-const languageOf = (file: string): string =>
+/** The CodeQL language of `file`, if CodeQL scans it */
+const languageOf = (file: string): string | undefined =>
   isWorkflowOrAction(file)
     ? 'actions'
-    : (extensionLanguages[path.posix.extname(file).toLowerCase()] ?? '')
+    : extensionLanguages[path.posix.extname(file).toLowerCase()]
 
 /** The CodeQL languages of `files`, sorted, each once */
 const codeqlLanguages = (files: string[]): string[] =>
-  [...new Set(files.map((file) => languageOf(file)))]
-    .filter((language) => language !== '')
-    .toSorted()
+  [...new Set(files.flatMap((file) => languageOf(file) ?? []))].toSorted()
 
 export { codeqlLanguages }

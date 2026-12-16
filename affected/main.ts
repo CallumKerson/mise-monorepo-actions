@@ -34,18 +34,14 @@ const describeRange = (range: Range): string =>
     : `Comparing with ${range.base}, ${range.reason}`
 
 /**
- * Sets the outputs for a run of the monorepo at `dir` that compares `range`
- * and runs `matrix`
+ * Sets the outputs for a run that compares `range` and runs `matrix`, letting
+ * test jobs skip `disableTools`
  */
-const setOutputs = async (
-  dir: string,
+const setOutputs = (
   range: Range,
-  { matrix }: Plan
-): Promise<void> => {
-  const disableTools = await readDisableTools(
-    dir,
-    getInput('disable-tools-file')
-  )
+  { matrix }: Plan,
+  disableTools: string
+): void => {
   setOutput('matrix', matrix)
   setOutput('any', matrix.include.length > 0)
   setOutput('base', range.base)
@@ -73,6 +69,10 @@ const readCheckedWorkspace = async (
 const planAndOutput = async (dir: string): Promise<void> => {
   const tasks = readTasks()
   await checkPreconditions(dir)
+  const disableTools = await readDisableTools(
+    dir,
+    getInput('disable-tools-file')
+  )
   const range = await chooseRange(dir, {
     base: getInput('base'),
     full: getBooleanInput('full')
@@ -81,7 +81,7 @@ const planAndOutput = async (dir: string): Promise<void> => {
   info(rangeText)
   const workspace = await readCheckedWorkspace(dir, tasks.gate)
   const result = await planRun(workspace, tasks, range.base)
-  await setOutputs(dir, range, result)
+  setOutputs(range, result, disableTools)
   await writeSummary(rangeText, result, range.base === '')
 }
 
