@@ -95,6 +95,55 @@ describe('release/draft', () => {
     ])
   })
 
+  describe('when a draft already exists', () => {
+    it('recreates a missing tag at the merge commit', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
+      const github = await createGitHub()
+      github.addPullRequest(
+        {
+          head: 'release/web',
+          mergeCommitSha: sha('b'),
+          title: 'chore(release): web v1.2.0'
+        },
+        { merged: true }
+      )
+      github.addRelease({ name: 'web v1.2.0', tagName: 'web-v1.2.0' })
+      await setUpAction('release/draft', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(github.repository.refs.get('tags/web-v1.2.0')).toBe(sha('b'))
+      expect(github.repository.releases).toHaveLength(1)
+    })
+
+    it('fails when the tag is at another commit', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
+      const github = await createGitHub()
+      github.addPullRequest(
+        {
+          head: 'release/web',
+          mergeCommitSha: sha('b'),
+          title: 'chore(release): web v1.2.0'
+        },
+        { merged: true }
+      )
+      github.repository.refs.set('tags/web-v1.2.0', sha('c'))
+      github.addRelease({ name: 'web v1.2.0', tagName: 'web-v1.2.0' })
+      await setUpAction('release/draft', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBe(
+        `Tag web-v1.2.0 is at ${sha('c')}, not at ${sha('b')}, the merge commit of release pull request #1. Delete the tag or point it at the merge commit.`
+      )
+    })
+  })
+
   describe('when the tag exists', () => {
     it('reuses a tag at the merge commit', async () => {
       expect.hasAssertions()

@@ -25,14 +25,13 @@ interface DraftedRelease {
 }
 
 /**
- * Tags the merge commit of the merged release and drafts its release. Fails
+ * Tags the merge commit of the merged release, unless the tag is there. Fails
  * when the tag exists at another commit.
  */
-const tagAndDraft = async (
+const tagMergeCommit = async (
   github: GitHub,
-  pkg: Package,
   merged: MergedRelease
-): Promise<Release> => {
+): Promise<void> => {
   const sha = merged.pullRequest.mergeCommitSha
   const tagged = await createTag(github, { sha, tag: merged.tag })
   if (tagged !== sha) {
@@ -40,14 +39,25 @@ const tagAndDraft = async (
       `Tag ${merged.tag} is at ${tagged}, not at ${sha}, the merge commit of release pull request #${merged.pullRequest.number}. Delete the tag or point it at the merge commit.`
     )
   }
+}
+
+/** Drafts the merged release's release */
+const draftMerged = async (
+  github: GitHub,
+  pkg: Package,
+  merged: MergedRelease
+): Promise<Release> => {
   const release = await draftRelease(github, pkg, merged)
-  info(`${pkg.name}: drafted ${merged.tag} at ${sha}`)
+  info(
+    `${pkg.name}: drafted ${merged.tag} at ${merged.pullRequest.mergeCommitSha}`
+  )
   return release
 }
 
 /**
  * The package's draft release, made now or before, or none when its latest
- * release is published or it has never had a release pull request merged
+ * release is published or it has never had a release pull request merged.
+ * Checks the tag of a draft made before too.
  */
 const draftPackage = async (
   github: GitHub,
@@ -57,12 +67,12 @@ const draftPackage = async (
   if (merged === null || merged.release?.draft === false) {
     return []
   }
-  const sha = merged.pullRequest.mergeCommitSha
-  const release = merged.release ?? (await tagAndDraft(github, pkg, merged))
+  await tagMergeCommit(github, merged)
+  const release = merged.release ?? (await draftMerged(github, pkg, merged))
   return [
     {
       package: pkg.name,
-      sha,
+      sha: merged.pullRequest.mergeCommitSha,
       tag: merged.tag,
       url: release.url,
       version: merged.version

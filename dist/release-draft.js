@@ -6,32 +6,36 @@ import { a as setOutput, d as readWorkspace, i as setFailed, n as getInput, r as
 * its release
 */
 /**
-* Tags the merge commit of the merged release and drafts its release. Fails
+* Tags the merge commit of the merged release, unless the tag is there. Fails
 * when the tag exists at another commit.
 */
-const tagAndDraft = async (github, pkg, merged) => {
+const tagMergeCommit = async (github, merged) => {
 	const sha = merged.pullRequest.mergeCommitSha;
 	const tagged = await createTag(github, {
 		sha,
 		tag: merged.tag
 	});
 	if (tagged !== sha) throw new Error(`Tag ${merged.tag} is at ${tagged}, not at ${sha}, the merge commit of release pull request #${merged.pullRequest.number}. Delete the tag or point it at the merge commit.`);
+};
+/** Drafts the merged release's release */
+const draftMerged = async (github, pkg, merged) => {
 	const release = await draftRelease(github, pkg, merged);
-	info(`${pkg.name}: drafted ${merged.tag} at ${sha}`);
+	info(`${pkg.name}: drafted ${merged.tag} at ${merged.pullRequest.mergeCommitSha}`);
 	return release;
 };
 /**
 * The package's draft release, made now or before, or none when its latest
-* release is published or it has never had a release pull request merged
+* release is published or it has never had a release pull request merged.
+* Checks the tag of a draft made before too.
 */
 const draftPackage = async (github, pkg) => {
 	const merged = await findMergedRelease(github, pkg);
 	if (merged === null || merged.release?.draft === false) return [];
-	const sha = merged.pullRequest.mergeCommitSha;
-	const release = merged.release ?? await tagAndDraft(github, pkg, merged);
+	await tagMergeCommit(github, merged);
+	const release = merged.release ?? await draftMerged(github, pkg, merged);
 	return [{
 		package: pkg.name,
-		sha,
+		sha: merged.pullRequest.mergeCommitSha,
 		tag: merged.tag,
 		url: release.url,
 		version: merged.version
