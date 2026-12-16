@@ -83,5 +83,25 @@ const readWorkspace = async (dir: string): Promise<Workspace> => {
   return { dir, projectlessTasks, projects }
 }
 
-export { readWorkspace, splitTaskName }
+/**
+ * The projects `project` depends on, directly or not, sorted by root. A
+ * dependency mise names but has no project for is left out.
+ */
+const dependenciesOf = (workspace: Workspace, project: Project): Project[] => {
+  const byId = new Map(workspace.projects.map((each) => [each.id, each]))
+  const seen = new Set<string>()
+  const pending = [...project.dependencies]
+  while (pending.length > 0) {
+    const id = pending.pop() ?? ''
+    if (!seen.has(id) && byId.has(id)) {
+      seen.add(id)
+      pending.push(...(byId.get(id)?.dependencies ?? []))
+    }
+  }
+  return [...seen]
+    .flatMap((id) => byId.get(id) ?? [])
+    .toSorted((first, second) => first.root.localeCompare(second.root))
+}
+
+export { dependenciesOf, readWorkspace, splitTaskName }
 export type { Project, ProjectlessTask, Workspace }

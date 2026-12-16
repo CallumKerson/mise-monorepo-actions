@@ -28,9 +28,12 @@ and each `action.yml` points into it. hk's `dist` step rebuilds and stages
 build, so don't edit `dist/` by hand. `mise run build` rebuilds it.
 
 Tests live in `__tests__/` and drive each action's `run()`, asserting only
-on its outputs, job summary and logs. `__fixtures__/monorepo.ts` builds a
-fixture monorepo with real git and mise in a temporary directory;
-`__fixtures__/core.ts` is a fake `@actions/core`.
+on its outputs, job summary, logs, the files it changed and the fake GitHub
+repository's state. `__fixtures__/monorepo.ts` builds a fixture monorepo
+with real git and mise in a temporary directory; `__fixtures__/core.ts` is a
+fake `@actions/core`; `__fixtures__/github.ts` is a fake GitHub API, a local
+HTTP server holding one in-memory repository. Only
+`src/release-pull-requests.ts` talks to the GitHub API.
 
 ## Agent skills
 
