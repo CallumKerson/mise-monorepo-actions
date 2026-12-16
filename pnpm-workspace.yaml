@@ -1,0 +1,8 @@
+# tsdown writes each bundled module's path into dist/, so the virtual store
+# stays in this project's node_modules: a global one would put each machine's
+# store path into the bundle
+virtualStoreType: project
+
+# tsdown doesn't need its install script to build or test the actions
+allowBuilds:
+  tsdown: false

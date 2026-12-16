@@ -1,0 +1,28 @@
+name: Affected
+description: Plans CI for a mise monorepo, with one matrix job per affected project
+author: Callum Kerson
+
+inputs:
+  tasks:
+    description: >-
+      Space-separated task names. The first is the gate task, which is each
+      project's whole CI check
+    required: false
+    default: test
+  full:
+    description: Whether to plan a full run, as if every file had changed
+    required: false
+    default: 'false'
+
+outputs:
+  matrix:
+    description: >-
+      The job matrix, as JSON: `{"include": [{project, tasks}]}`, one entry per
+      affected project that defines the gate task, where `tasks` is what to
+      pass to one `mise run`
+  any:
+    description: Whether the matrix has any entries, `true` or `false`
+
+runs:
+  using: node24
+  main: ../dist/affected.js

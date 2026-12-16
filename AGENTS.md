@@ -2,9 +2,35 @@
 
 GitHub Actions for monorepos that use mise tasks.
 
+- Run `mise run test` before committing. It type checks, then runs the
+  vitest suite against real git and mise.
 - hk runs the linters on staged files before each commit, plus a
   conventional commit check on the message. Linter configs live in
   `.config/`.
+- Tools, pnpm included, come from mise (`.config/mise.toml`); mise runs
+  `pnpm install` before tasks when `package.json` or `pnpm-lock.yaml`
+  change. Add dependencies with `pnpm add`.
+
+## Layout
+
+The repo is a mise monorepo of three projects, declared in
+`.config/mise.toml`:
+
+- `affected/`: the `affected` action, its `action.yml` and its own source.
+- `release/`: the release actions, each under its own folder.
+- `src/`: code shared by both, such as the Workspace module. Both packages
+  depend on it, so a change here releases both.
+
+GitHub runs the committed `dist/`, never the source. `tsdown.config.ts`
+builds one root `dist/` with a named entry per action (`dist/affected.js`),
+and each `action.yml` points into it. hk's `dist` step rebuilds and stages
+`dist/` on every commit, and its check fails when `dist/` isn't a fresh
+build, so don't edit `dist/` by hand. `mise run build` rebuilds it.
+
+Tests live in `__tests__/` and drive each action's `run()`, asserting only
+on its outputs, job summary and logs. `__fixtures__/monorepo.ts` builds a
+fixture monorepo with real git and mise in a temporary directory;
+`__fixtures__/core.ts` is a fake `@actions/core`.
 
 ## Agent skills
 
