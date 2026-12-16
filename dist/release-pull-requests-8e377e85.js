@@ -3684,12 +3684,9 @@ const firstServerError = 500;
 const notFound = 404;
 /** The status GitHub gives when the token lacks a permission */
 const forbidden = 403;
-/**
-* GitHub refused to move a release branch, as a ruleset or branch protection
-* can. Its message is GitHub's, with a hint when the token may be at fault.
-*/
-var ResetRefusedError = class extends Error {
-	name = "ResetRefusedError";
+/** The release branch could not be written and a later push can retry */
+var SkipReleaseError = class extends Error {
+	name = "SkipReleaseError";
 };
 /** The HTTP status of a failed request, or 0 when it got no reply */
 const statusOf = (error) => error.status ?? 0;
@@ -3802,7 +3799,7 @@ const defaultBranchHead = async ({ octokit, repository }) => {
 	};
 };
 /**
-* Force-moves the existing `branch` to `sha`. Throws a ResetRefusedError when
+* Force-moves the existing `branch` to `sha`. Throws a SkipReleaseError when
 * GitHub refuses to move it.
 */
 const forceBranch = async ({ octokit, repository }, { branch, sha }) => {
@@ -3818,14 +3815,14 @@ const forceBranch = async ({ octokit, repository }, { branch, sha }) => {
 		const status = statusOf(error);
 		if (status >= firstClientError && status < firstServerError) {
 			const { message } = error;
-			throw new ResetRefusedError(status === forbidden ? `${message} (the token may lack contents write permission)` : message, { cause: error });
+			throw new SkipReleaseError(`GitHub refused to reset ${branch}: ${message}${status === forbidden ? " (the token may lack contents write permission)" : ""}; the next push retries it`, { cause: error });
 		}
 		throw error;
 	}
 };
 /**
 * Points `branch` at `sha`, creating it or force-moving it. Throws a
-* ResetRefusedError when GitHub refuses to move it.
+* SkipReleaseError when GitHub refuses to move it.
 */
 const resetBranch = async (github, head) => {
 	const repo = {
@@ -3918,17 +3915,17 @@ const changesBetween = async ({ octokit, repository }, base, head) => {
 */
 const holdsRelease = async (github, pkg, { pullRequest, release }) => {
 	if (pullRequest.title !== releaseTitle(pkg, release.version) || pullRequest.body !== release.body) return false;
-	const base = await defaultBranchHead(github);
-	const held = await changesBetween(github, base.sha, pullRequest.headSha);
+	const held = await changesBetween(github, release.base.sha, pullRequest.headSha);
 	return held !== null && held.join("\n") === changeList(release.changes).join("\n");
 };
 /**
-* Points `release/<name>` at the default branch's head and commits the
-* release's changes on it. Returns the default branch, the new commit and the
-* release's title.
+* Commits the release on the exact base used to prepare it. Recheck before
+* writing, then keep that base even if the default branch moves mid-write.
 */
 const commitRelease = async (github, pkg, release) => {
-	const base = await defaultBranchHead(github);
+	const { base } = release;
+	const current = await defaultBranchHead(github);
+	if (current.branch !== base.branch || current.sha !== base.sha) throw new SkipReleaseError("the default branch changed during preparation");
 	const branch = releaseBranch(pkg);
 	const title = releaseTitle(pkg, release.version);
 	await resetBranch(github, {
@@ -4071,4 +4068,4 @@ const publishRelease = async ({ octokit, repository }, release) => {
 		repo: repository.name
 	});
 };
-export { parsePathsFormat as _, draftRelease as a, releaseTagPattern as b, findRelease as c, openPullRequest as d, openReleasePullRequest as f, formatPaths as g, updateReleasePullRequest as h, defaultBranchHead as i, holdsRelease as l, releaseBranch as m, connect as n, findMergedRelease as o, publishRelease as p, createTag as r, findPendingRelease as s, ResetRefusedError as t, isInMergeQueue as u, readPackages as v, releaseTag as y };
+export { readPackages as _, draftRelease as a, findRelease as c, openPullRequest as d, openReleasePullRequest as f, parsePathsFormat as g, formatPaths as h, defaultBranchHead as i, holdsRelease as l, updateReleasePullRequest as m, connect as n, findMergedRelease as o, publishRelease as p, createTag as r, findPendingRelease as s, SkipReleaseError as t, isInMergeQueue as u, releaseTag as v, releaseTagPattern as y };

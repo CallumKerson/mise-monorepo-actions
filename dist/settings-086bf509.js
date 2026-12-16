@@ -1,5 +1,5 @@
 import { n as getInput, p as capture } from "./core-f6e0f9fe.js";
-import { _ as parsePathsFormat, b as releaseTagPattern, g as formatPaths, y as releaseTag } from "./release-pull-requests-8e377e85.js";
+import { g as parsePathsFormat, h as formatPaths, v as releaseTag, y as releaseTagPattern } from "./release-pull-requests-8e377e85.js";
 import path from "node:path";
 // src/release-tasks.ts
 /**

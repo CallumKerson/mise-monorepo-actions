@@ -50,9 +50,14 @@ reads them only to find the packages; it runs neither.
 set, and commits the files that task changed to `release/<name>` through the
 API, so GitHub signs the commit. The pull request is titled
 `chore(release): <name> v<version>`, or `chore(release): v<version>` for the
-root package, and its body is whatever `prepare-release` prints. When the
-checkout is no longer the default branch's head, it skips the package with a
-warning, as the run for the newer push prepares it.
+root package, and its body is whatever `prepare-release` prints. The checkout
+must match the default branch's head. Before writing to GitHub, the action
+checks that the default branch and its head still match the ones it prepared
+the release against. A mismatch skips the package with a warning.
+
+Use the same concurrency group in every job that prepares a given package,
+as shown below. This lets one writer finish updating the release branch and
+pull request before another starts.
 
 Each package has at most one release pull request. When one is open and its
 title, body or files no longer match, `release/prepare` resets
@@ -110,6 +115,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.releases != '[]'
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-prepare-${{ matrix.package }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

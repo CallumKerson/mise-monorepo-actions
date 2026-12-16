@@ -65,6 +65,8 @@ interface FakeRepository {
   owner: string
   name: string
   defaultBranch: string
+  /** Simulate a concurrent change after reading the default branch's head */
+  afterDefaultBranchRead?: () => void
   /** The token every request must carry */
   token: string
   pullRequests: FakePullRequest[]
@@ -340,6 +342,9 @@ const refJson = (ref: string, sha: string, type: string): object => ({
 /** GET /repos/{owner}/{repo}/git/ref/{ref}, a tag object's type `tag` */
 const getRef: Handler = (repository, { params }) => {
   const sha = repository.refs.get(params.ref ?? '')
+  if (params.ref === `heads/${repository.defaultBranch}`) {
+    repository.afterDefaultBranchRead?.()
+  }
   return sha === undefined
     ? failure(404, 'Not Found')
     : {
