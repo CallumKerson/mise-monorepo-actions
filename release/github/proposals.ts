@@ -127,42 +127,58 @@ const resetBranch = async (github: GitHub, head: BranchHead): Promise<void> => {
   await forceBranch(github, head)
 }
 
-const commitMutation = `
-mutation Commit($input: CreateCommitOnBranchInput!) {
-  createCommitOnBranch(input: $input) {
-    commit { oid }
-  }
-}`
+/** A regular, non-executable file, the only kind a release may write */
+const regularFile = '100644' as const
 
 /**
- * Commits `changes` on top of `head` through the API, so GitHub signs the
- * commit, and returns the new commit's SHA. Fails if the branch has moved.
+ * Makes a commit of `changes` on top of `parent` through the REST API and
+ * returns its SHA. No branch moves. GitHub signs the commit, as the request
+ * names no author, committer or signature.
  */
 const commitChanges = async (
   { octokit, repository }: GitHub,
-  head: BranchHead,
+  parent: string,
   { changes, message }: { changes: FileChanges; message: string }
 ): Promise<string> => {
-  const result = await octokit.graphql<{
-    createCommitOnBranch: { commit: { oid: string } }
-  }>(commitMutation, {
-    input: {
-      branch: {
-        branchName: head.branch,
-        repositoryNameWithOwner: `${repository.owner}/${repository.name}`
-      },
-      expectedHeadOid: head.sha,
-      fileChanges: {
-        additions: changes.additions.map((file) => ({
-          contents: file.contents.toString('base64'),
-          path: file.path
-        })),
-        deletions: changes.deletions.map((file) => ({ path: file }))
-      },
-      message: { headline: message }
-    }
+  const repo = { owner: repository.owner, repo: repository.name }
+  const { data: parentCommit } = await octokit.rest.git.getCommit({
+    ...repo,
+    commit_sha: parent
   })
-  return result.createCommitOnBranch.commit.oid
+  // One at a time: GitHub rate limits concurrent requests
+  const additions = []
+  for (const file of changes.additions) {
+    // oxlint-disable-next-line no-await-in-loop
+    const { data: blob } = await octokit.rest.git.createBlob({
+      ...repo,
+      content: file.contents.toString('base64'),
+      encoding: 'base64'
+    })
+    additions.push({
+      mode: regularFile,
+      path: file.path,
+      sha: blob.sha,
+      type: 'blob' as const
+    })
+  }
+  const deletions = changes.deletions.map((path) => ({
+    mode: regularFile,
+    path,
+    sha: null,
+    type: 'blob' as const
+  }))
+  const { data: tree } = await octokit.rest.git.createTree({
+    ...repo,
+    base_tree: parentCommit.tree.sha,
+    tree: [...additions, ...deletions]
+  })
+  const { data: commit } = await octokit.rest.git.createCommit({
+    ...repo,
+    message,
+    parents: [parent],
+    tree: tree.sha
+  })
+  return commit.sha
 }
 
 /** Git's blob SHA for `contents`, as `git hash-object --no-filters` gives */
@@ -258,21 +274,24 @@ const commitRelease = async (
   if (current.branch !== base.branch || current.sha !== base.sha) {
     throw new SkipReleaseError('the default branch changed during preparation')
   }
-  const branch = releaseBranch(pkg)
   const title = releaseTitle(pkg, release.version)
-  await resetBranch(github, { branch, sha: base.sha })
-  const headSha = await commitChanges(
-    github,
-    { branch, sha: base.sha },
-    { changes: release.changes, message: title }
-  )
+  const headSha = await commitChanges(github, base.sha, {
+    changes: release.changes,
+    message: title
+  })
+  /*
+   * One move, straight to the release commit: a branch reset to the default
+   * branch first would leave the pull request with no commits, and GitHub
+   * closes it
+   */
+  await resetBranch(github, { branch: releaseBranch(pkg), sha: headSha })
   return { base, headSha, title }
 }
 
 /**
- * Opens the package's release pull request: points `release/<name>` at the
- * default branch's head, commits the release's changes on it and opens a
- * pull request into the default branch
+ * Opens the package's release pull request: commits the release's changes on
+ * the default branch's head, points `release/<name>` at that commit and opens
+ * a pull request into the default branch
  */
 const openReleasePullRequest = async (
   github: GitHub,
@@ -299,9 +318,9 @@ const openReleasePullRequest = async (
 }
 
 /**
- * Updates the open release pull request to hold `release`: resets
- * `release/<name>` to the default branch's head, commits the release's
- * changes again and sets the title and body
+ * Updates the open release pull request to hold `release`: commits the
+ * release's changes again on the default branch's head, force-moves
+ * `release/<name>` to that commit and sets the title and body
  */
 const updateReleasePullRequest = async (
   github: GitHub,

@@ -502,7 +502,7 @@ describe('release/prepare', () => {
       }
     )
 
-    it('resets release/<name> and updates it when the version changes', async () => {
+    it('moves release/<name> to a new release commit and keeps it open when the version changes', async () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
@@ -733,11 +733,11 @@ describe('release/prepare', () => {
           operation: undefined,
           warnings: []
         })
+        // A commit no branch points at changes nothing anyone sees
         expect({
-          commits: github.repository.commits.size,
           head: github.repository.refs.get('heads/release/web'),
           pullRequests: github.repository.pullRequests
-        }).toStrictEqual({ commits: 0, head, pullRequests: before })
+        }).toStrictEqual({ head, pullRequests: before })
       }
     )
 
