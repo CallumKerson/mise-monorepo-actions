@@ -34,8 +34,9 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
         with:
+          # Nothing to cache with install: false, and a release run needn't
+          # trust main's cache
           install: false
-          # A cache restored on a release event could be poisoned
           cache: false
       - uses: ./release/comment
         with:
