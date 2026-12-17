@@ -19877,6 +19877,21 @@ const readPackages = (workspace, settings) => {
 	checkTagPatterns(packages);
 	return packages;
 };
+/**
+* The package `tag` belongs to and the version it tags, or null when it is no
+* package's tag
+*/
+const findTaggedPackage = (packages, tag) => {
+	for (const pkg of packages) {
+		const prefix = releaseTag(pkg, "");
+		const version = tag.slice(prefix.length);
+		if (tag.startsWith(prefix) && /^\d+\.\d+\.\d+\S*$/u.test(version)) return {
+			pkg,
+			version
+		};
+	}
+	return null;
+};
 /** Whether `tag` is a root package's tag, `v<version>` */
 const isRootTag = (tag) => rootTag.test(tag);
 /** Checks that `format` names a paths format */
@@ -20011,8 +20026,11 @@ const parseReleaseTitle = (pkg, title) => {
 	if (!/^\d+\.\d+\.\d+\S*$/u.test(version)) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}"`);
 	return version;
 };
-/** The package's latest release pull request merged into the default branch */
-const latestMergedPullRequest = async (github, pkg) => {
+/**
+* The package's release pull requests merged into the default branch, the
+* latest first
+*/
+const mergedPullRequests = async (github, pkg) => {
 	const { octokit, repository } = github;
 	return (await octokit.paginate(octokit.rest.pulls.list, {
 		base: await releaseBase(github),
@@ -20021,14 +20039,14 @@ const latestMergedPullRequest = async (github, pkg) => {
 		per_page: 100,
 		repo: repository.name,
 		state: "closed"
-	})).filter((pullRequest) => pullRequest.merged_at !== null).toSorted((first, second) => (second.merged_at ?? "").localeCompare(first.merged_at ?? "")).map((latest) => ({
-		body: latest.body ?? "",
-		headSha: latest.head.sha ?? "",
-		mergeCommitSha: latest.merge_commit_sha ?? "",
-		number: latest.number,
-		title: latest.title,
-		url: latest.html_url
-	})).at(0) ?? null;
+	})).filter((pullRequest) => pullRequest.merged_at !== null).toSorted((first, second) => (second.merged_at ?? "").localeCompare(first.merged_at ?? "")).map((merged) => ({
+		body: merged.body ?? "",
+		headSha: merged.head.sha ?? "",
+		mergeCommitSha: merged.merge_commit_sha ?? "",
+		number: merged.number,
+		title: merged.title,
+		url: merged.html_url
+	}));
 };
 /**
 * The release the package's latest merged release pull request is for, with
@@ -20036,7 +20054,7 @@ const latestMergedPullRequest = async (github, pkg) => {
 * Fails when the pull request's title doesn't parse.
 */
 const findMergedRelease = async (github, pkg) => {
-	const pullRequest = await latestMergedPullRequest(github, pkg);
+	const pullRequest = (await mergedPullRequests(github, pkg)).at(0) ?? null;
 	if (pullRequest === null) return null;
 	const version = parseReleaseTitle(pkg, pullRequest.title);
 	const tag = releaseTag(pkg, version);
@@ -20046,6 +20064,19 @@ const findMergedRelease = async (github, pkg) => {
 		tag,
 		version
 	};
+};
+/**
+* The tag of the package's release before its release of `version`: that of
+* the release pull request merged just before the one for `version`, or null
+* when that is its first. Fails when no merged release pull request is for
+* `version`, or when the earlier one's title doesn't parse.
+*/
+const findPreviousTag = async (github, pkg, version) => {
+	const merged = await mergedPullRequests(github, pkg);
+	const index = merged.findIndex((pullRequest) => pullRequest.title === releaseTitle(pkg, version));
+	if (index === -1) throw new Error(`No merged release pull request is titled "${releaseTitle(pkg, version)}", so the release before ${releaseTag(pkg, version)} is unknown`);
+	const previous = merged.at(index + 1) ?? null;
+	return previous === null ? null : releaseTag(pkg, parseReleaseTitle(pkg, previous.title));
 };
 /** The package's pending release, or null when it has none */
 const findPendingRelease = async (github, pkg) => {
@@ -20832,4 +20863,4 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-export { capture as C, releaseBaseHead as E, readWorkspace as S, connect as T, formatPaths as _, warning as a, releaseTag as b, updateReleasePullRequest as c, isInMergeQueue as d, openPullRequest as f, publishRelease as g, findRelease as h, setOutput as i, findMergedRelease as l, draftRelease as m, info as n, holdsRelease as o, createTag as p, setFailed as r, openReleasePullRequest as s, getInput as t, findPendingRelease as u, parsePathsFormat as v, SkipReleaseError as w, releaseTagPattern as x, readPackages as y };
+export { releaseBranch as A, releaseTag as C, SkipReleaseError as D, capture as E, connect as O, readPackages as S, readWorkspace as T, publishRelease as _, warning as a, formatPaths as b, updateReleasePullRequest as c, findPreviousTag as d, isInMergeQueue as f, findRelease as g, draftRelease as h, setOutput as i, releaseBaseHead as k, findMergedRelease as l, createTag as m, info as n, holdsRelease as o, openPullRequest as p, setFailed as r, openReleasePullRequest as s, getInput as t, findPendingRelease as u, releaseName as v, releaseTagPattern as w, parsePathsFormat as x, findTaggedPackage as y };

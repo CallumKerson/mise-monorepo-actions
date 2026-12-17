@@ -28,6 +28,7 @@ export default defineConfig([
   {
     ...bundle,
     entry: {
+      comment: 'release/comment/index.ts',
       draft: 'release/draft/index.ts',
       plan: 'release/plan/index.ts',
       prepare: 'release/prepare/index.ts',

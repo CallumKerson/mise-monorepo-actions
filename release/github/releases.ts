@@ -150,4 +150,4 @@ const publishRelease = async (
   })
 }
 
-export { createTag, draftRelease, findRelease, publishRelease }
+export { createTag, draftRelease, findRelease, publishRelease, releaseName }

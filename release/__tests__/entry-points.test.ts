@@ -1,5 +1,5 @@
 /**
- * The four committed release dist/ entry points run as GitHub runs them,
+ * The five committed release dist/ entry points run as GitHub runs them,
  * through a whole release
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -100,5 +100,13 @@ describe('committed release entry points', () => {
       operation: 'published',
       releases: [{ draft: false, latest: false, tagName: tag }]
     })
+
+    // A first release has no earlier one to collect pull requests since
+    const comment = await runEntry('release/comment', repo.dir, { tag, token })
+
+    expect({
+      commented: JSON.parse(comment('commented')),
+      pullRequests: JSON.parse(comment('pull-requests'))
+    }).toStrictEqual({ commented: [], pullRequests: [] })
   })
 })

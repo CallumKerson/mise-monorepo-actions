@@ -142,6 +142,24 @@ const readPackages = (
   return packages
 }
 
+/**
+ * The package `tag` belongs to and the version it tags, or null when it is no
+ * package's tag
+ */
+const findTaggedPackage = (
+  packages: Package[],
+  tag: string
+): { pkg: Package; version: string } | null => {
+  for (const pkg of packages) {
+    const prefix = releaseTag(pkg, '')
+    const version = tag.slice(prefix.length)
+    if (tag.startsWith(prefix) && /^\d+\.\d+\.\d+\S*$/u.test(version)) {
+      return { pkg, version }
+    }
+  }
+  return null
+}
+
 /** Whether `tag` is a root package's tag, `v<version>` */
 const isRootTag = (tag: string): boolean => rootTag.test(tag)
 
@@ -178,6 +196,7 @@ const formatPaths = (pkg: Package, format: PathsFormat): string => {
 }
 
 export {
+  findTaggedPackage,
   formatPaths,
   isRootTag,
   parsePathsFormat,

@@ -35,6 +35,8 @@ interface FakePullRequest {
   mergeCommitSha: string | null
   /** Whether it is in the base branch's merge queue */
   inMergeQueue: boolean
+  /** The bodies of its comments, oldest first */
+  comments: string[]
 }
 
 interface FakeRelease {
@@ -63,6 +65,8 @@ interface FakeCommit {
    * author, committer or signature
    */
   signed: boolean
+  /** When it was committed, as an ISO 8601 time; the fake's start if unset */
+  committedDate?: string
 }
 
 /** A tree made through the API, as changes to the tree it is based on */
@@ -124,6 +128,17 @@ interface FakeGitHub {
   ) => FakePullRequest
   /** Adds a release, a draft unless `draft` is false */
   addRelease: (release: Partial<FakeRelease> & { tagName: string }) => void
+  /**
+   * Commits `files` on the default branch, a minute after the commit before,
+   * and returns its SHA. With `pullRequest`, merges a pull request that
+   * introduced it, as a squash merge does.
+   */
+  commit: (
+    files: string[],
+    pullRequest?: Partial<FakePullRequest> & { head: string }
+  ) => string
+  /** Tags the default branch's head as `tag` */
+  tag: (tag: string) => void
 }
 
 interface Request {
@@ -323,6 +338,7 @@ const createPullRequest: Handler = (repository, { body }) => {
   const created: FakePullRequest = {
     base,
     body: text,
+    comments: [],
     head,
     inMergeQueue: false,
     mergeCommitSha: null,
@@ -625,6 +641,36 @@ const createCommit: Handler = (repository, { body }) => {
   return { json: { sha }, status: 201 }
 }
 
+const findPullRequest = (
+  repository: FakeRepository,
+  number: string | undefined
+): FakePullRequest | undefined =>
+  repository.pullRequests.find(
+    (pullRequest) => pullRequest.number === Number(number)
+  )
+
+/** GET /repos/{owner}/{repo}/issues/{number}/comments, paginated */
+const listComments: Handler = (repository, request) => {
+  const pullRequest = findPullRequest(repository, request.params.number)
+  return pullRequest === undefined
+    ? failure(404, 'Not Found')
+    : page(
+        pullRequest.comments.map((body, index) => ({ body, id: index + 1 })),
+        request
+      )
+}
+
+/** POST /repos/{owner}/{repo}/issues/{number}/comments */
+const createComment: Handler = (repository, { body, params }) => {
+  const pullRequest = findPullRequest(repository, params.number)
+  if (pullRequest === undefined) {
+    return failure(404, 'Not Found')
+  }
+  const { body: text } = body as { body: string }
+  pullRequest.comments.push(text)
+  return { json: { body: text, id: pullRequest.comments.length }, status: 201 }
+}
+
 /** The pattern for a REST path under the repository, such as `/pulls` */
 const repositoryPath = (rest: string): RegExp =>
   new RegExp(`^/repos/(?<owner>[^/]+)/(?<repo>[^/]+)${rest}$`, 'u')
@@ -646,7 +692,9 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', repositoryPath('/git/trees'), createTree],
   ['POST', repositoryPath('/git/commits'), createCommit],
   ['PATCH', repositoryPath('/git/refs/(?<ref>.+)'), updateRef],
-  ['GET', repositoryPath('/compare/(?<basehead>.+)'), compare]
+  ['GET', repositoryPath('/compare/(?<basehead>.+)'), compare],
+  ['GET', repositoryPath('/issues/(?<number>\\d+)/comments'), listComments],
+  ['POST', repositoryPath('/issues/(?<number>\\d+)/comments'), createComment]
 ]
 
 /** A GraphQL reply with errors, as GitHub gives them: status 200, no data */
@@ -679,6 +727,119 @@ const mergeQueue = (
       }
 }
 
+/** GraphQL's page size, as the actions ask for it */
+const graphqlPageSize = 100
+
+/**
+ * One GraphQL page of `items` after the cursor `after`, which is the index
+ * of the page's first item
+ */
+const graphqlPage = <Item>(
+  items: Item[],
+  after: unknown
+): { nodes: Item[]; pageInfo: { hasNextPage: boolean; endCursor: string } } => {
+  const start = typeof after === 'string' ? Number(after) : 0
+  const end = start + graphqlPageSize
+  return {
+    nodes: items.slice(start, end),
+    pageInfo: { endCursor: String(end), hasNextPage: end < items.length }
+  }
+}
+
+/** The fake's start time, when a commit has no time of its own */
+const startTime = '2026-01-01T00:00:00Z'
+
+/** The commit a qualified ref, such as `refs/tags/web-v1.0.0`, names */
+const qualifiedSha = (
+  repository: FakeRepository,
+  ref: unknown
+): string | undefined =>
+  repository.refs.get(String(ref).replace(/^refs\//u, ''))
+
+/**
+ * The ReleaseCommits query: the commits reachable from `tag` but not from
+ * `previous`, oldest first, each with the merged pull requests whose merge
+ * made it
+ */
+const releaseCommits = (
+  repository: FakeRepository,
+  variables: Record<string, unknown>
+): Reply => {
+  const previous = qualifiedSha(repository, variables.previous)
+  const tag = qualifiedSha(repository, variables.tag) ?? ''
+  const json = (ref: object | null): Reply => ({
+    json: { data: { repository: { ref } } },
+    status: 200
+  })
+  if (previous === undefined) {
+    return json(null)
+  }
+  const ancestors = new Set(history(repository, previous))
+  const range = history(repository, tag)
+    .filter((sha) => !ancestors.has(sha))
+    .toReversed()
+    .map((oid) => ({
+      associatedPullRequests: {
+        nodes: repository.pullRequests
+          .filter((pullRequest) => pullRequest.mergeCommitSha === oid)
+          .map((pullRequest) => ({
+            headRefName: pullRequest.head,
+            merged: pullRequest.mergedAt !== null,
+            number: pullRequest.number
+          }))
+      },
+      committedDate: repository.commits.get(oid)?.committedDate ?? startTime,
+      oid
+    }))
+  return json({ compare: { commits: graphqlPage(range, variables.after) } })
+}
+
+/** Whether the fake's commit `sha` changes a file under `path` */
+const touches = (
+  repository: FakeRepository,
+  sha: string,
+  path: string
+): boolean => {
+  const commit = repository.commits.get(sha)
+  return [
+    ...Object.keys(commit?.additions ?? {}),
+    ...(commit?.deletions ?? [])
+  ].some((file) => file === path || file.startsWith(`${path}/`))
+}
+
+/**
+ * The ReleasePathHistory query: for each `path<n>` variable, the commits from
+ * `tag` back to `since` that touch it, newest first, as the field `p<n>`
+ */
+const releasePathHistory = (
+  repository: FakeRepository,
+  variables: Record<string, unknown>
+): Reply => {
+  const since = Date.parse(String(variables.since))
+  const commits = history(
+    repository,
+    qualifiedSha(repository, variables.tag) ?? ''
+  ).filter(
+    (sha) =>
+      Date.parse(repository.commits.get(sha)?.committedDate ?? startTime) >=
+      since
+  )
+  const fields = Object.keys(variables)
+    .filter((key) => /^path\d+$/u.test(key))
+    .map((key) => {
+      const index = key.slice('path'.length)
+      const path = String(variables[key])
+      const oids = commits
+        .filter((sha) => touches(repository, sha, path))
+        .map((oid) => ({ oid }))
+      return [`p${index}`, graphqlPage(oids, variables[`after${index}`])]
+    })
+  return {
+    json: { data: { repository: { object: Object.fromEntries(fields) } } },
+    status: 200
+  }
+}
+
 /**
  * GraphQL operations, keyed by the operation name in the query, such as
  * `query MergeQueue(...)`. Each gets the variables and returns `data`.
@@ -687,7 +848,11 @@ const operations: Record<
   string,
   (repository: FakeRepository, variables: Record<string, unknown>) => Reply
 > = {
-  MergeQueue: (repository, variables) => mergeQueue(repository, variables)
+  MergeQueue: (repository, variables) => mergeQueue(repository, variables),
+  ReleaseCommits: (repository, variables) =>
+    releaseCommits(repository, variables),
+  ReleasePathHistory: (repository, variables) =>
+    releasePathHistory(repository, variables)
 }
 
 const graphql: Handler = (repository, { body }) => {
@@ -839,6 +1004,7 @@ const createGitHub = async ({
     const added: FakePullRequest = {
       base: repository.defaultBranch,
       body: '',
+      comments: [],
       inMergeQueue: false,
       mergeCommitSha: mergedAt === null ? null : 'f'.repeat(40),
       number: repository.pullRequests.length + 1,
@@ -861,7 +1027,40 @@ const createGitHub = async ({
     })
   }
 
-  return { addPullRequest, addRelease, repository }
+  const commit: FakeGitHub['commit'] = (files, pullRequest) => {
+    const branch = `heads/${repository.defaultBranch}`
+    const parent = repository.refs.get(branch) ?? ''
+    const sha = fakeSha(repository, `${parent} ${files.join(' ')}`)
+    repository.commits.set(sha, {
+      additions: Object.fromEntries(files.map((file) => [file, ''])),
+      committedDate: nextMergeTime(),
+      deletions: [],
+      message: pullRequest?.title ?? '',
+      parent,
+      signed: true
+    })
+    repository.refs.set(branch, sha)
+    if (pullRequest !== undefined) {
+      addPullRequest(
+        {
+          title: `Change ${files.join(', ')}`,
+          ...pullRequest,
+          mergeCommitSha: sha
+        },
+        { merged: true }
+      )
+    }
+    return sha
+  }
+
+  const tag: FakeGitHub['tag'] = (tagName) => {
+    repository.refs.set(
+      `tags/${tagName}`,
+      repository.refs.get(`heads/${repository.defaultBranch}`) ?? ''
+    )
+  }
+
+  return { addPullRequest, addRelease, commit, repository, tag }
 }
 
 export { createGitHub }

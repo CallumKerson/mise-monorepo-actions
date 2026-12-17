@@ -1,4 +1,4 @@
-import { S as readWorkspace, T as connect, i as setOutput, n as info, r as setFailed, u as findPendingRelease, y as readPackages } from "./core-75dc522b.js";
+import { O as connect, S as readPackages, T as readWorkspace, i as setOutput, n as info, r as setFailed, u as findPendingRelease } from "./core-75dc522b.js";
 import { n as runReleaseTask, t as readReleaseInputs } from "./settings-06e9d2be.js";
 import { t as checkMise } from "./mise-a9397445.js";
 // release/plan/main.ts

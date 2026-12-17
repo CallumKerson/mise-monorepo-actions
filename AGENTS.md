@@ -53,8 +53,9 @@ puts a fake or missing mise on PATH. `release/__fixtures__/github.ts` is a
 fake GitHub API, a local HTTP server holding one in-memory repository. Only
 `release/release-pull-requests.ts` exposes the GitHub interface to the actions.
 Its private modules in `release/github/` handle the shared client and branch
-lookup, pull request discovery, release proposal writes, and tag and release
-operations. The client belongs to one action invocation.
+lookup, pull request discovery, release proposal writes, tag and release
+operations, finding the pull requests a release includes, and pull request
+comments. The client belongs to one action invocation.
 
 ## Agent skills
 

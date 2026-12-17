@@ -1,4 +1,4 @@
-import { C as capture } from "./core-75dc522b.js";
+import { E as capture } from "./core-75dc522b.js";
 // shared/mise.ts
 /**
 * The mise every action that runs mise needs: on PATH, and at least
