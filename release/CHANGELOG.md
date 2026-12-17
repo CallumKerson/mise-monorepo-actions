@@ -5,6 +5,8 @@
 ### Features
 
 - scaffold the repo with a tracer full run (#26)
+- choose the base from the event and output changed files (#27)
+- check gate task coverage and add extra tasks (#28)
 - output languages and disable-tools (#29)
 - list packages with something to release (#30)
 - open a release pull request with release/prepare (#31)
@@ -20,5 +22,11 @@
 - require a clean checkout before preparing release files (#60)
 - restrict release pull requests to the default branch (#61)
 - reject unsupported release file changes (#72)
+- report unexpected release branch reset failures (#69)
+- reject overlapping release tag patterns (#63)
 - write changelogs that pass Markdown linting (#84)
 - keep release pull requests open when updating them (#85)
+
+### Performance
+
+- reuse release history for each action invocation (#76)
