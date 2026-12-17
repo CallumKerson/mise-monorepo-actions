@@ -1,0 +1,45 @@
+name: Release comment
+description: >-
+  Comments on each pull request a published release of a mise monorepo
+  package includes
+author: Callum Kerson
+
+inputs:
+  token:
+    description: >-
+      A token that can read pull requests and releases and comment on pull
+      requests
+    required: true
+  tag:
+    description: >-
+      The tag of the published release, such as
+      `github.event.release.tag_name` in a `release: published` workflow
+    required: true
+  next-version-task:
+    description: >-
+      The task that prints a package's next version. Every project that
+      defines it is a package, so pass the one `release/prepare` uses.
+      Comment only reads it to find the packages; it never runs it
+    required: false
+    default: next-version
+  prepare-release-task:
+    description: >-
+      The task that writes a package's release, as `release/prepare` uses.
+      Comment only reads it to find the packages; it never runs it
+    required: false
+    default: prepare-release
+
+outputs:
+  pull-requests:
+    description: >-
+      The numbers of the pull requests the release includes, as a JSON
+      array. It is empty for a package's first release, which comments on
+      none
+  commented:
+    description: >-
+      The numbers of the pull requests this run commented on, as a JSON
+      array. A rerun skips those that have the comment already
+
+runs:
+  using: node24
+  main: ../dist/comment.js

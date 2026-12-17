@@ -1,4 +1,4 @@
-import { C as capture, _ as formatPaths, b as releaseTag, t as getInput, v as parsePathsFormat, x as releaseTagPattern } from "./core-75dc522b.js";
+import { C as releaseTag, E as capture, b as formatPaths, t as getInput, w as releaseTagPattern, x as parsePathsFormat } from "./core-75dc522b.js";
 import path from "node:path";
 // release/release-tasks.ts
 /**

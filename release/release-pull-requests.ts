@@ -1,8 +1,16 @@
 /** The release actions' interface to the repository's GitHub state. */
-export { SkipReleaseError, connect, releaseBaseHead } from './github/client.js'
+export {
+  SkipReleaseError,
+  connect,
+  releaseBaseHead,
+  releaseBranch
+} from './github/client.js'
+export { commentOnce } from './github/comments.js'
+export { includedPullRequests } from './github/included.js'
 export {
   findMergedRelease,
   findPendingRelease,
+  findPreviousTag,
   isInMergeQueue,
   openPullRequest
 } from './github/pull-requests.js'
@@ -15,7 +23,8 @@ export {
   createTag,
   draftRelease,
   findRelease,
-  publishRelease
+  publishRelease,
+  releaseName
 } from './github/releases.js'
 export type {
   BranchHead,

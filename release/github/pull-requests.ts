@@ -24,11 +24,14 @@ const parseReleaseTitle = (pkg: Package, title: string): string => {
   return version
 }
 
-/** The package's latest release pull request merged into the default branch */
-const latestMergedPullRequest = async (
+/**
+ * The package's release pull requests merged into the default branch, the
+ * latest first
+ */
+const mergedPullRequests = async (
   github: GitHub,
   pkg: Package
-): Promise<PullRequest | null> => {
+): Promise<PullRequest[]> => {
   const { octokit, repository } = github
   const closed = await octokit.paginate(octokit.rest.pulls.list, {
     base: await releaseBase(github),
@@ -38,22 +41,19 @@ const latestMergedPullRequest = async (
     repo: repository.name,
     state: 'closed'
   })
-  return (
-    closed
-      .filter((pullRequest) => pullRequest.merged_at !== null)
-      .toSorted((first, second) =>
-        (second.merged_at ?? '').localeCompare(first.merged_at ?? '')
-      )
-      .map((latest) => ({
-        body: latest.body ?? '',
-        headSha: latest.head.sha ?? '',
-        mergeCommitSha: latest.merge_commit_sha ?? '',
-        number: latest.number,
-        title: latest.title,
-        url: latest.html_url
-      }))
-      .at(0) ?? null
-  )
+  return closed
+    .filter((pullRequest) => pullRequest.merged_at !== null)
+    .toSorted((first, second) =>
+      (second.merged_at ?? '').localeCompare(first.merged_at ?? '')
+    )
+    .map((merged) => ({
+      body: merged.body ?? '',
+      headSha: merged.head.sha ?? '',
+      mergeCommitSha: merged.merge_commit_sha ?? '',
+      number: merged.number,
+      title: merged.title,
+      url: merged.html_url
+    }))
 }
 
 /**
@@ -65,13 +65,39 @@ const findMergedRelease = async (
   github: GitHub,
   pkg: Package
 ): Promise<MergedRelease | null> => {
-  const pullRequest = await latestMergedPullRequest(github, pkg)
+  const pullRequest = (await mergedPullRequests(github, pkg)).at(0) ?? null
   if (pullRequest === null) {
     return null
   }
   const version = parseReleaseTitle(pkg, pullRequest.title)
   const tag = releaseTag(pkg, version)
   return { pullRequest, release: await findRelease(github, tag), tag, version }
+}
+
+/**
+ * The tag of the package's release before its release of `version`: that of
+ * the release pull request merged just before the one for `version`, or null
+ * when that is its first. Fails when no merged release pull request is for
+ * `version`, or when the earlier one's title doesn't parse.
+ */
+const findPreviousTag = async (
+  github: GitHub,
+  pkg: Package,
+  version: string
+): Promise<string | null> => {
+  const merged = await mergedPullRequests(github, pkg)
+  const index = merged.findIndex(
+    (pullRequest) => pullRequest.title === releaseTitle(pkg, version)
+  )
+  if (index === -1) {
+    throw new Error(
+      `No merged release pull request is titled "${releaseTitle(pkg, version)}", so the release before ${releaseTag(pkg, version)} is unknown`
+    )
+  }
+  const previous = merged.at(index + 1) ?? null
+  return previous === null
+    ? null
+    : releaseTag(pkg, parseReleaseTitle(pkg, previous.title))
 }
 
 /** The package's pending release, or null when it has none */
@@ -156,6 +182,7 @@ const isInMergeQueue = async (
 export {
   findMergedRelease,
   findPendingRelease,
+  findPreviousTag,
   isInMergeQueue,
   openPullRequest
 }
