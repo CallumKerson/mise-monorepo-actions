@@ -630,7 +630,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
         with:
-          # A cache restored on a release event could be poisoned
+          # Only mise itself is needed, so there's nothing to cache, and a
+          # release run needn't trust the default branch's cache
+          install: false
           cache: false
       - uses: CallumKerson/mise-monorepo-actions/release/comment@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
