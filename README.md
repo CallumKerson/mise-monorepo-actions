@@ -35,12 +35,13 @@ own release actions.
 
 ## Setup
 
-`affected`, `release/draft`, `release/plan` and `release/prepare` run mise,
-and need mise 2026.12.8 or later on `PATH`: older mise's `--affected` selects
-fewer tasks than it should without failing. Install it in an earlier step with
-`jdx/mise-action`, whose latest mise is new enough; if you pin its `version`,
-pin 2026.12.8 or later. Each of those actions checks the version before it
-does anything else, and fails naming the fix when mise is missing or too old.
+`affected`, `release/comment`, `release/draft`, `release/plan` and
+`release/prepare` run mise, and need mise 2026.12.8 or later on `PATH`: older
+mise's `--affected` selects fewer tasks than it should without failing.
+Install it in an earlier step with `jdx/mise-action`, whose latest mise is new
+enough; if you pin its `version`, pin 2026.12.8 or later. Each of those
+actions checks the version before it does anything else, and fails naming the
+fix when mise is missing or too old.
 `release/publish` runs no mise, so it needs none.
 
 ## Affected CI
@@ -599,6 +600,59 @@ It is the shortest, and all in one file. But `needs` sees a matrix job's
 result as a whole, so one package's failed build holds back every package's
 release until a rerun passes. Pick it when your packages release together
 anyway.
+
+## Commenting on released pull requests
+
+`release/comment` comments on each pull request a published release
+includes, so their authors and subscribers learn which release shipped their
+change. Run it from a `release: published` workflow and pass the release's
+tag:
+
+```yaml
+name: Release comments
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - uses: CallumKerson/mise-monorepo-actions/release/comment@0000000000000000000000000000000000000000  # release-v0.1.0
+        with:
+          tag: ${{ github.event.release.tag_name }}
+          token: ${{ github.token }}
+```
+
+A release includes each merged pull request that introduced a commit since
+the package's previous release that changes the package or a project it
+depends on: the commits `git log <previous>..<tag> -- <paths>` lists, the
+range and paths its changelog covers. Release pull requests get no comment.
+The previous release is the one whose release pull request merged just
+before this tag's, so a later release merging first changes nothing. A
+package's first release comments on none, as that would be every pull
+request in its history. A pull request that changes several packages gets a
+comment from each package's release.
+
+The action finds the pull requests through GitHub's GraphQL API, so a
+shallow checkout is enough: it reads the workspace only to find the tag's
+package and its paths. It needs mise, as `release/draft` does. Each comment
+ends with a hidden marker for the tag, so a rerun skips the pull requests
+that have it. The `pull-requests` output lists every pull request the
+release includes, and `commented` those this run commented on, both as JSON
+arrays of numbers. A tag that is no package's, or whose release is missing
+or still a draft, fails the action.
+
+`GITHUB_TOKEN` is enough here, as nothing needs to start from its comments.
+Pass the same `next-version-task` and `prepare-release-task` as plan,
+prepare and draft if you renamed them.
 
 ## Retiring a stale release pull request
 
