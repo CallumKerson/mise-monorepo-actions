@@ -129,7 +129,7 @@ const touchingCommits = async (github, { paths, since, tag }) => {
 		for (const oid of histories.flatMap((history) => history.nodes)) touched.add(oid.oid);
 		pages = pages.flatMap((page, index) => {
 			const info = histories[index]?.pageInfo;
-			return info?.hasNextPage === true ? [{
+			return info?.hasNextPage ? [{
 				after: info.endCursor,
 				path: page.path
 			}] : [];
