@@ -1,0 +1,43 @@
+# Comments on each pull request a published release includes, with this
+# repository's own release/comment action. The release workflow publishes
+# with the release GitHub App's token, so its releases start this one.
+#
+# GITHUB_TOKEN is enough here, as nothing needs to start from the comments.
+name: Release comments
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+# One run per tag at a time, so a rerun can't comment alongside the first
+concurrency:
+  group: release-comments-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  # Skips the pnpm install, which reading the workspace doesn't need
+  MISE_ENV: release
+  MISE_LOCKED: "1"
+
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        with:
+          install: false
+          # A cache restored on a release event could be poisoned
+          cache: false
+      - uses: ./release/comment
+        with:
+          tag: ${{ github.event.release.tag_name }}
+          token: ${{ github.token }}
