@@ -619,12 +619,19 @@ permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: release-comments-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
 jobs:
   comment:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
+        with:
+          # A cache restored on a release event could be poisoned
+          cache: false
       - uses: CallumKerson/mise-monorepo-actions/release/comment@0000000000000000000000000000000000000000  # release-v0.1.0
         with:
           tag: ${{ github.event.release.tag_name }}
