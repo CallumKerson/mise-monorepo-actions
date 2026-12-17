@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.1.1
+
+### Features
+
+- comment on the pull requests a published release includes (#87)
+
 ## release-v0.1.0
 
 ### Features
