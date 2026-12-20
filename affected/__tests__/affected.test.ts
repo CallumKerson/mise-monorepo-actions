@@ -337,7 +337,7 @@ describe('affected', () => {
           { 'apps/shop/web': ['util'], 'libs/util': [] },
           {
             'apps/shop/web/mise.toml': tasks('test'),
-            'libs/util/mise.toml': tasks('build')
+            'libs/util/mise.toml': tasks('test')
           }
         )
       )
@@ -353,6 +353,12 @@ describe('affected', () => {
             project: 'apps/shop/web',
             'project-key': 'apps:shop:web',
             tasks: '//apps/shop/web:test'
+          },
+          {
+            ecosystems: 'node',
+            project: 'libs/util',
+            'project-key': 'libs:util',
+            tasks: '//libs/util:test'
           }
         ]
       })
@@ -488,7 +494,7 @@ describe('affected', () => {
       await run()
 
       expect(action().failure).toBe(
-        'These projects have no test task, so CI would never check them: node:cli (apps/cli), node:docs (apps/docs). Give each one a test task, or set require-task: false'
+        'These projects have no test task: node:cli (apps/cli), node:docs (apps/docs). Give each one a test task and check that config_roots loads its mise config, or set require-task: false.'
       )
       expect(action().outputs).toStrictEqual({})
     })
@@ -518,34 +524,17 @@ describe('affected', () => {
       ])
     })
 
-    it('exempts projects another project depends on', async () => {
+    it('fails when config_roots misses a library that an app depends on', async () => {
       expect.hasAssertions()
 
       await createMonorepo(
         pnpmMonorepo(
           { 'apps/web': ['util'], 'libs/util': [] },
-          { 'apps/web/mise.toml': tasks('test') }
-        )
-      )
-      await setUpAction('affected', { full: 'true' })
-
-      await run()
-
-      expect(action().failure).toBeUndefined()
-      expect(selected()).toStrictEqual([
-        { project: 'apps/web', tasks: '//apps/web:test' }
-      ])
-    })
-
-    it('checks a project only projects without the gate task depend on', async () => {
-      expect.hasAssertions()
-
-      await createMonorepo(
-        pnpmMonorepo(
-          { 'apps/cli': [], 'apps/web': ['util'], 'libs/util': [] },
           {
-            'apps/cli/mise.toml': tasks('test'),
-            'apps/web/mise.toml': tasks('lint')
+            'apps/web/mise.toml': tasks('test'),
+            'libs/util/mise.toml': tasks('test'),
+            'mise.toml':
+              'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/*"]\n\n[settings]\nexperimental = true\n'
           }
         )
       )
@@ -554,24 +543,35 @@ describe('affected', () => {
       await run()
 
       expect(action().failure).toBe(
-        'These projects have no test task, so CI would never check them: node:util (libs/util), node:web (apps/web). Give each one a test task, or set require-task: false'
+        'These projects have no test task: node:util (libs/util). Give each one a test task and check that config_roots loads its mise config, or set require-task: false.'
       )
+      expect(action().outputs).toStrictEqual({})
     })
 
-    it('exempts a project a tested project depends on through another', async () => {
+    it('runs both gates in one job when only the library changes', async () => {
       expect.hasAssertions()
 
-      await createMonorepo(
+      const repo = await createMonorepo(
         pnpmMonorepo(
-          { 'apps/web': ['ui'], 'libs/ui': ['util'], 'libs/util': [] },
-          { 'apps/web/mise.toml': tasks('test') }
+          { 'apps/web': ['util'], 'libs/util': [] },
+          {
+            'apps/web/mise.toml':
+              '[tasks.test]\nrun = "echo web"\ndepends = ["//libs/util:test"]\n',
+            'libs/util/mise.toml': '[tasks.test]\nrun = "echo util"\n'
+          }
         )
       )
-      await setUpAction('affected', { full: 'true' })
+      await pullRequest(repo)
+      await repo.commit({ 'libs/util/index.js': 'export {}\n' })
+      await setUpAction('affected', { 'require-task': 'true' })
 
       await run()
 
       expect(action().failure).toBeUndefined()
+      expect(selected()).toStrictEqual([
+        { project: 'apps/web', tasks: '//apps/web:test' }
+      ])
+      await expect(runJobs(repo)).resolves.toStrictEqual(['util', 'web'])
     })
 
     it('exempts custom projects', async () => {

@@ -16887,33 +16887,12 @@ function info(message) {
 	process.stdout.write(message + os.EOL);
 }
 // affected/coverage.ts
-/**
-* The IDs of the projects with `gateTask` and of every project they depend on,
-* directly or not: those their gate tasks check
-*/
-const checkedProjects = (workspace, gateTask) => {
-	const byId = new Map(workspace.projects.map((project) => [project.id, project]));
-	const checked = /* @__PURE__ */ new Set();
-	const pending = workspace.projects.filter((project) => project.tasks.includes(gateTask)).map((project) => project.id);
-	while (pending.length > 0) {
-		const id = pending.pop() ?? "";
-		if (!checked.has(id)) {
-			checked.add(id);
-			pending.push(...byId.get(id)?.dependencies ?? []);
-		}
-	}
-	return checked;
-};
-/**
-* Fails naming each project with no `gateTask`, other than `custom:` projects
-* and projects a project with it depends on, which that project checks
-*/
+/** Fails naming each non-custom project with no `gateTask` */
 const checkCoverage = (workspace, gateTask) => {
-	const checked = checkedProjects(workspace, gateTask);
-	const untested = workspace.projects.filter((project) => !checked.has(project.id) && !project.id.startsWith("custom:"));
+	const untested = workspace.projects.filter((project) => !project.id.startsWith("custom:") && !project.tasks.includes(gateTask));
 	if (untested.length > 0) {
 		const names = untested.map((project) => `${project.id} (${project.root})`).join(", ");
-		throw new Error(`These projects have no ${gateTask} task, so CI would never check them: ${names}. Give each one a ${gateTask} task, or set require-task: false`);
+		throw new Error(`These projects have no ${gateTask} task: ${names}. Give each one a ${gateTask} task and check that config_roots loads its mise config, or set require-task: false.`);
 	}
 };
 // shared/mise.ts
@@ -17955,7 +17934,7 @@ const setOutputs = (range, { matrix }, disableTools) => {
 	setOutput("disable-tools", disableTools);
 };
 /**
-* Reads the monorepo at `dir`, failing when a project has no `gateTask`
+* Reads the monorepo at `dir`, failing when a non-custom project has no `gateTask`
 * unless require-task is false
 */
 const readCheckedWorkspace = async (dir, gateTask) => {
