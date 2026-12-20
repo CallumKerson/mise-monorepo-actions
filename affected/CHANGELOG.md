@@ -1,5 +1,11 @@
 # Changelog
 
+## affected-v0.2.0
+
+### Features
+
+- require gates on project dependencies (#97) (breaking)
+
 ## affected-v0.1.0
 
 ### Features
