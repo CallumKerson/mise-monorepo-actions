@@ -136,10 +136,16 @@ without a gate cannot create a job by itself. A surviving job can cover
 another folder's gate through a task dependency. If no job is needed, the
 planner returns `any=false` and `{"include":[]}`.
 
-By default the coverage check requires a gate on each project, except
-`custom:` projects and projects a gated project depends on. Set
-`require-task: false` to turn off that check. Folders outside the project graph
-can still get a job if mise selects their gate. The `project-key` output uses
+By default the coverage check requires a gate on each non-`custom:` project.
+When upgrading from a version that exempted project dependencies, give
+each previously exempt project its own gate and check that `config_roots`
+loads its mise config. To run a library's checks in the app's job, make
+the app's gate task depend on the library's gate, for example with
+`depends = ["//libs/core:test"]`. Set `require-task: false` to turn off
+the coverage check.
+
+Folders outside the project graph can still get a job if mise selects
+their gate. The `project-key` output uses
 `:` in place of `/`, for example `apps:web`. The `ecosystems` output describes
 the ecosystems of the projects a job's tasks run in. Both can help name jobs
 or cache entries. `disable-tools-file` lists tools to omit from the job's mise

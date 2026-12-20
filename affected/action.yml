@@ -24,8 +24,8 @@ inputs:
     default: 'false'
   require-task:
     description: >-
-      Whether to fail when a project has no gate task, unless it is a
-      `custom:` project or another project depends on it
+      Whether to fail when any non-`custom:` project has no gate task,
+      including projects that other projects depend on
     required: false
     default: 'true'
   disable-tools-file:
