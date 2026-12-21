@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.2.1
+
+### Fixes
+
+- bump the minor version for features on 0.x (#114)
+
 ## release-v0.2.0
 
 ### Features
