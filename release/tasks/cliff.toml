@@ -30,4 +30,4 @@ commit_parsers = [
 [bump]
 initial_tag = "0.1.0"
 breaking_always_bump_major = false
-features_always_bump_minor = false
+features_always_bump_minor = true

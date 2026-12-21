@@ -329,9 +329,12 @@ The default tasks use conventional commits and Git tags to propose a version.
 They look at the package, its dependencies and any extra paths passed to
 git-cliff. The shipped config releases features, fixes, performance changes,
 breaking changes and dependency updates scoped as `build(deps)` or
-`chore(deps)`. The first release is `0.1.0`. Once released, a breaking
-change on a `0.x` version bumps the minor version. A package with no
-releasable changes produces empty output.
+`chore(deps)`. The first release is `0.1.0`. After that, on a `0.x`
+version, breaking changes and features bump the minor version, and fixes
+and other releasable changes bump the patch version. From `1.0.0`, breaking
+changes bump the major version, features the minor version, and fixes and
+other releasable changes the patch version. A package with no releasable
+changes produces empty output.
 
 In the root mise config, add the following templates. These use mise's
 experimental task templates and fetch the script and its config from the

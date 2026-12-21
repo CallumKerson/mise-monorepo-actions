@@ -120,6 +120,28 @@ describe('default release tasks', () => {
   })
 
   it.each([
+    { message: 'feat: add a page', next: '0.5.0', version: '0.4.3' },
+    { message: 'fix: repair a link', next: '0.4.4', version: '0.4.3' },
+    { message: 'feat!: remove old API', next: '0.5.0', version: '0.4.3' },
+    { message: 'fix!: drop old links', next: '0.5.0', version: '0.4.3' },
+    { message: 'perf: speed up a page', next: '0.4.4', version: '0.4.3' },
+    { message: 'feat: add a page', next: '1.3.0', version: '1.2.3' },
+    { message: 'fix: repair a link', next: '1.2.4', version: '1.2.3' },
+    { message: 'feat!: remove old API', next: '2.0.0', version: '1.2.3' }
+  ])(
+    'proposes $next after $version for "$message"',
+    async ({ message, next, version }) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'web/mise.toml': config })
+      await repo.git('tag', `web-v${version}`)
+      await repo.commit({ 'web/a.txt': 'change' }, message)
+
+      await expect(runTask(repo, 'web')('next-version')).resolves.toBe(next)
+    }
+  )
+
+  it.each([
     {
       file: 'pyproject.toml',
       lock: 'version = 1\n[[package]]\nname = "web"\nversion = "1.0.0"\nsource = { virtual = "web" }\n',
