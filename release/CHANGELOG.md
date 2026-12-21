@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.1.3
+
+### Features
+
+- leave the version heading out of default release notes (#103)
+
 ## release-v0.1.2
 
 ### Fixes
