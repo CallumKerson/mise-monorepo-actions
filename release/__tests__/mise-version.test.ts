@@ -7,9 +7,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { fakeMise, hideMise } from '../../shared/__fixtures__/mise.js'
 import { createGitHub } from '../__fixtures__/github.js'
 import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
-import { run as draft } from '../draft/main.js'
 import { run as plan } from '../plan/main.js'
 import { run as propose } from '../propose/main.js'
+import { run as reconcile } from '../reconcile/main.js'
 
 vi.mock(
   import('@actions/core'),
@@ -52,9 +52,9 @@ const actions: ActionUnderTest[] = [
     setUp: async () => setUpRelease('release/propose', { package: 'web' })
   },
   {
-    name: 'release/draft',
-    run: draft,
-    setUp: async () => setUpRelease('release/draft')
+    name: 'release/reconcile',
+    run: reconcile,
+    setUp: async () => setUpRelease('release/reconcile')
   }
 ]
 

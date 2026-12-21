@@ -47,7 +47,7 @@ next version and whatever files `prepare-release` changes. Merging it releases
 the package.
 
 **Draft release**:
-A release that `release/draft` creates and `release/publish` publishes only
+A release that `release/reconcile` creates and `release/publish` publishes only
 once the caller's jobs for it pass.
 
 **Pending release**:

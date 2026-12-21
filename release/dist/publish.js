@@ -9,7 +9,7 @@ import { O as connect, _ as publishRelease, g as findRelease, i as setOutput, n 
 */
 const publishTag = async (github, tag) => {
 	const release = await findRelease(github, tag);
-	if (release === null) throw new Error(`Tag ${tag} has no release to publish. Pass a tag from release/draft's releases output.`);
+	if (release === null) throw new Error(`Tag ${tag} has no release to publish. Pass a tag from release/reconcile's releases output.`);
 	if (!release.draft) {
 		info(`${tag} is published already: ${release.url}`);
 		return "unchanged";

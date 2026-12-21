@@ -1,7 +1,7 @@
-name: Release draft
+name: Release reconcile
 description: >-
-  Tags each merged release pull request of a mise monorepo and drafts its
-  release
+  Reconciles a mise monorepo's releases with its merged release pull
+  requests: tags and drafts each pending release, and lists them
 author: Callum Kerson
 
 inputs:
@@ -14,13 +14,13 @@ inputs:
     description: >-
       The task that prints a package's next version. Every project that
       defines it is a package, so pass the one `release/propose` uses.
-      Draft only reads it to find the packages; it never runs it
+      Reconcile only reads it to find the packages; it never runs it
     required: false
     default: next-version
   prepare-release-task:
     description: >-
       The task that writes a package's release, as `release/propose` uses.
-      Draft only reads it to find the packages; it never runs it
+      Reconcile only reads it to find the packages; it never runs it
     required: false
     default: prepare-release
 
@@ -34,4 +34,4 @@ outputs:
 
 runs:
   using: node24
-  main: ../dist/draft.js
+  main: ../dist/reconcile.js

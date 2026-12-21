@@ -17,9 +17,9 @@ printf 'Release %s\n' "$RELEASE_TAG"
 
 Plan and propose independently invoke `next-version` from the package's own
 folder, unless the package has a pending release. Only propose runs
-`prepare-release`. Draft discovers packages by the two task names and runs
+`prepare-release`. Reconcile discovers packages by the two task names and runs
 neither task. If you rename either task, set the same name in plan, propose
-and draft.
+and reconcile.
 
 | Variable | `next-version` | `prepare-release` |
 | --- | --- | --- |

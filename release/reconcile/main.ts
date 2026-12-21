@@ -1,6 +1,6 @@
 /**
- * The release/draft action: tags each merged release pull request and drafts
- * its release
+ * The release/reconcile action: reconciles releases with merged release pull
+ * requests. It tags and drafts each pending release, and lists them.
  */
 import {
   type GitHub,
@@ -81,8 +81,11 @@ const draftPackage = async (
   ]
 }
 
-/** Drafts the releases of the monorepo at `dir` and sets the outputs */
-const draft = async (dir: string): Promise<void> => {
+/**
+ * Tags and drafts the pending releases of the monorepo at `dir`, and sets
+ * the outputs
+ */
+const reconcile = async (dir: string): Promise<void> => {
   await checkMise(dir)
   const github = connect(getInput('token', { required: true }))
   const packages = readPackages(await readWorkspace(dir), {
@@ -101,7 +104,7 @@ const draft = async (dir: string): Promise<void> => {
 
 const run = async (): Promise<void> => {
   try {
-    await draft(process.env.GITHUB_WORKSPACE ?? process.cwd())
+    await reconcile(process.env.GITHUB_WORKSPACE ?? process.cwd())
   } catch (error: unknown) {
     setFailed(error instanceof Error ? error : String(error))
   }

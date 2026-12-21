@@ -20,7 +20,7 @@ const publishTag = async (github: GitHub, tag: string): Promise<Operation> => {
   const release = await findRelease(github, tag)
   if (release === null) {
     throw new Error(
-      `Tag ${tag} has no release to publish. Pass a tag from release/draft's releases output.`
+      `Tag ${tag} has no release to publish. Pass a tag from release/reconcile's releases output.`
     )
   }
   if (!release.draft) {

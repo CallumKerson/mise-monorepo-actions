@@ -12,7 +12,7 @@ inputs:
     required: true
   tag:
     description: >-
-      The tag of the draft release to publish, as `release/draft` lists it
+      The tag of the draft release to publish, as `release/reconcile` lists it
     required: true
 
 outputs:
