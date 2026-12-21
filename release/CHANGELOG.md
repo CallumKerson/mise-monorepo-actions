@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.1.2
+
+### Fixes
+
+- hold a package back until its draft is published (#101)
+
 ## release-v0.1.1
 
 ### Features
