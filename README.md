@@ -194,6 +194,13 @@ Its `releases` output lists each draft as `{package, version, tag, sha, url}`,
 drafts from earlier runs included, so your asset jobs can build from each tag
 and a rerun can finish a half-done release.
 
+A package releases one version at a time. Until its draft is published,
+`release/plan` leaves the package out and `release/prepare` skips it, so no
+newer release pull request can merge and strand the draft. If an asset job
+keeps failing, fix it and rerun the workflow, or publish the draft by hand;
+the next run then plans the package again. Deleting the draft doesn't
+release the package, as `release/draft` makes it again.
+
 `release/draft`, `release/plan` and `release/prepare` need mise 2026.12.8 or
 later, as in [Setup](#setup).
 
@@ -685,8 +692,8 @@ branch. Check its diff against that branch, confirm the releasable change was
 reverted, and confirm the package's version task produces no version from the
 current default branch. Close the obsolete pull request manually.
 
-A pending release already has a merged pull request and is waiting for
-`release/draft` to create a release. It can also cause plan to omit a package
-and prepare to return `unchanged`. A draft release already exists on GitHub
-and is waiting to be published. Check the pull request and release status
-before treating either situation as an obsolete proposal.
+A pending release can also cause plan to omit a package and prepare to
+return `unchanged`. It already has a merged pull request, and is waiting
+either for `release/draft` to create a release or for its draft to be
+published. Check the pull request and release status before treating it as
+an obsolete proposal.

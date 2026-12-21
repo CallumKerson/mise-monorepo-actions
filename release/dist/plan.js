@@ -12,7 +12,7 @@ import { t as checkMise } from "./mise-a9397445.js";
 const planPackage = async ({ github, settings, task }, pkg) => {
 	const pending = await findPendingRelease(github, pkg);
 	if (pending !== null) {
-		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`);
+		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no published release yet`);
 		return [];
 	}
 	const version = await runReleaseTask(pkg, settings, { task });

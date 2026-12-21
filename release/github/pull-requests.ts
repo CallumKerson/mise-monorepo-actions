@@ -100,13 +100,17 @@ const findPreviousTag = async (
     : releaseTag(pkg, parseReleaseTitle(pkg, previous.title))
 }
 
-/** The package's pending release, or null when it has none */
+/**
+ * The package's pending release, or null when it has none. A draft is still
+ * pending, so a package has one unpublished release at a time: its next
+ * release pull request waits until the draft is published.
+ */
 const findPendingRelease = async (
   github: GitHub,
   pkg: Package
 ): Promise<PendingRelease | null> => {
   const merged = await findMergedRelease(github, pkg)
-  return merged === null || merged.release !== null
+  return merged === null || merged.release?.draft === false
     ? null
     : {
         pullRequest: merged.pullRequest,

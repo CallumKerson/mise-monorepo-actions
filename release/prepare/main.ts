@@ -211,7 +211,7 @@ const preparePackage = async (
   const pending = await findPendingRelease(preparer.github, pkg)
   if (pending !== null) {
     info(
-      `${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no release yet`
+      `${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no published release yet`
     )
     return nothing
   }

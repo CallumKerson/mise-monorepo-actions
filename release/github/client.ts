@@ -64,7 +64,7 @@ interface Release {
   url: string
 }
 
-/** A merged release pull request whose tag has no release yet */
+/** A merged release pull request whose tag has no published release yet */
 interface PendingRelease {
   version: string
   tag: string

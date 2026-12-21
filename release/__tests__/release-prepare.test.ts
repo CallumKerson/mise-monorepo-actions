@@ -795,32 +795,41 @@ describe('release/prepare', () => {
       expect(logged('info')).toContain('web: nothing to release')
     })
 
-    it('when the package has a pending release', async () => {
-      expect.hasAssertions()
+    it.each([
+      { draft: false, name: 'no release' },
+      { draft: true, name: 'a draft release' }
+    ])(
+      'when the package has a pending release with $name',
+      async ({ draft }) => {
+        expect.hasAssertions()
 
-      const { github, repo } = await webMonorepo()
-      github.addPullRequest(
-        { head: 'release/web', title: 'chore(release): web v1.1.0' },
-        { merged: true }
-      )
-      await setUpAction('release/prepare', {
-        package: 'web',
-        token: 'test-token'
-      })
+        const { github, repo } = await webMonorepo()
+        github.addPullRequest(
+          { head: 'release/web', title: 'chore(release): web v1.1.0' },
+          { merged: true }
+        )
+        if (draft) {
+          github.addRelease({ tagName: 'web-v1.1.0' })
+        }
+        await setUpAction('release/prepare', {
+          package: 'web',
+          token: 'test-token'
+        })
 
-      await run()
+        await run()
 
-      expect(action().failure).toBeUndefined()
-      expect(action().outputs).toMatchObject({
-        operation: 'unchanged',
-        version: ''
-      })
-      expect(github.repository.commits.size).toBe(0)
-      await expect(repo.git('status', '--porcelain')).resolves.toBe('')
-      expect(logged('info')).toContain(
-        'web: skipped, as web-v1.1.0 from pull request #1 has no release yet'
-      )
-    })
+        expect(action().failure).toBeUndefined()
+        expect(action().outputs).toMatchObject({
+          operation: 'unchanged',
+          version: ''
+        })
+        expect(github.repository.commits.size).toBe(0)
+        await expect(repo.git('status', '--porcelain')).resolves.toBe('')
+        expect(logged('info')).toContain(
+          'web: skipped, as web-v1.1.0 from pull request #1 has no published release yet'
+        )
+      }
+    )
 
     it("when the checkout is behind the default branch's head", async () => {
       expect.hasAssertions()

@@ -131,7 +131,7 @@ describe('release/plan', () => {
         { merged: true }
       )
     }
-    github.addRelease({ tagName: 'api-v1.1.0' })
+    github.addRelease({ draft: false, tagName: 'api-v1.1.0' })
     for (let index = 0; index < 100; index += 1) {
       github.addRelease({ draft: false, tagName: `archive-v1.0.${index}` })
     }
@@ -153,7 +153,7 @@ describe('release/plan', () => {
       ]
     })
 
-    github.addRelease({ tagName: 'docs-v1.1.0' })
+    github.addRelease({ draft: false, tagName: 'docs-v1.1.0' })
     await setUpAction('release/plan', { token: 'test-token' })
 
     await run()
@@ -201,7 +201,28 @@ describe('release/plan', () => {
       expect(action().failure).toBeUndefined()
       expect(releases()).toStrictEqual([{ package: 'api', version: '2.0.0' }])
       expect(logged('info')).toContain(
-        'web: skipped, as web-v1.2.0 from pull request #1 has no release yet'
+        'web: skipped, as web-v1.2.0 from pull request #1 has no published release yet'
+      )
+    })
+
+    it('leaves out a package until its draft release is published', async () => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks('1.3.0') })
+      const github = await createGitHub()
+      github.addPullRequest(
+        { head: 'release/web', title: 'chore(release): web v1.2.0' },
+        { merged: true }
+      )
+      github.addRelease({ tagName: 'web-v1.2.0' })
+      await setUpAction('release/plan', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(releases()).toStrictEqual([])
+      expect(logged('info')).toContain(
+        'web: skipped, as web-v1.2.0 from pull request #1 has no published release yet'
       )
     })
 
@@ -228,7 +249,7 @@ describe('release/plan', () => {
         title: 'chore(release): web v1.3.0'
       })
       github.addRelease({ draft: false, tagName: 'web-v1.1.0' })
-      github.addRelease({ tagName: 'web-v1.2.0' })
+      github.addRelease({ draft: false, tagName: 'web-v1.2.0' })
       await setUpAction('release/plan', { token: 'test-token' })
 
       await run()
@@ -304,7 +325,7 @@ describe('release/plan', () => {
       expect(action().failure).toBeUndefined()
       expect(releases()).toStrictEqual([])
       expect(logged('info')).toContain(
-        'shop: skipped, as v2.0.0 from pull request #1 has no release yet'
+        'shop: skipped, as v2.0.0 from pull request #1 has no published release yet'
       )
     })
   })
