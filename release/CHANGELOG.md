@@ -1,5 +1,12 @@
 # Changelog
 
+## release-v0.2.0
+
+### Features
+
+- rename release/prepare to release/propose (#105) (breaking)
+- rename release/draft to release/reconcile (#106) (breaking)
+
 ## release-v0.1.3
 
 ### Features
