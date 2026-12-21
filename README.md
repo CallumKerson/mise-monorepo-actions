@@ -3,7 +3,9 @@
 GitHub Actions for monorepos that use [mise](https://mise.jdx.dev) tasks and
 its `--affected` project graph.
 
-The first releases are pending. The example SHA pins below are placeholders.
+The examples below pin the latest releases: `affected-v0.2.0` and
+`release-v0.1.1`. See [releases](https://github.com/CallumKerson/mise-monorepo-actions/releases)
+for newer ones.
 
 ## Working on this repository
 
@@ -46,9 +48,9 @@ fix when mise is missing or too old.
 
 ## Affected CI
 
-Put this workflow in `.github/workflows/affected.yml`. Replace the 40 zeroes with
-the full commit SHA of the affected release you use and put its version in
-the comment. This example uses `test` as the gate and `artefacts` as an optional
+Put this workflow in `.github/workflows/affected.yml`. Pin the action to the
+full commit SHA of the `affected-v<version>` tag you use, with its tag as a
+version comment. This example uses `test` as the gate and `artefacts` as an optional
 extra.
 
 ```yaml
@@ -81,7 +83,7 @@ jobs:
         with:
           version: '2026.12.8'
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/affected@0000000000000000000000000000000000000000  # affected-v0.1.0
+        uses: CallumKerson/mise-monorepo-actions/affected@4287b79ef244c3f6387a9073c4312b52e4bdc2f5  # affected-v0.2.0
         with:
           tasks: test artefacts
           # Optional if this file lists tools no test job needs:
@@ -163,9 +165,9 @@ both paths of renames. When no event base is available, they use the full tree.
 ## Releases
 
 Pin to the full commit SHA of the release you use and add its tag as a
-version comment. In these release workflow examples, replace the 40 zeroes
-with the SHA of the published `release-v<version>` tag and update the
-comment to match. The zeroes are placeholders for the first published release.
+version comment. These release workflow examples pin `release-v0.1.1`; to
+use another release, swap in the SHA of its `release-v<version>` tag and
+update the comment to match.
 
 `release/draft` tags each merged release pull request and drafts its
 release, `release/plan` lists the packages with something to release, and
@@ -263,7 +265,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - id: draft
-        uses: CallumKerson/mise-monorepo-actions/release/draft@0000000000000000000000000000000000000000  # release-v0.1.0
+        uses: CallumKerson/mise-monorepo-actions/release/draft@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           token: ${{ steps.app-token.outputs.token }}
 
@@ -278,7 +280,7 @@ jobs:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/release/plan@0000000000000000000000000000000000000000  # release-v0.1.0
+        uses: CallumKerson/mise-monorepo-actions/release/plan@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           token: ${{ github.token }}
 
@@ -303,7 +305,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
-      - uses: CallumKerson/mise-monorepo-actions/release/prepare@0000000000000000000000000000000000000000  # release-v0.1.0
+      - uses: CallumKerson/mise-monorepo-actions/release/prepare@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.app-token.outputs.token }}
@@ -464,7 +466,7 @@ when `release/draft` lists the package:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@0000000000000000000000000000000000000000  # release-v0.1.0
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           tag: ${{ needs.web-assets.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -531,7 +533,7 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@0000000000000000000000000000000000000000  # release-v0.1.0
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag: ${{ inputs.tag }}
@@ -596,7 +598,7 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@0000000000000000000000000000000000000000  # release-v0.1.0
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           tag: ${{ matrix.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -640,7 +642,7 @@ jobs:
           # release run needn't trust the default branch's cache
           install: false
           cache: false
-      - uses: CallumKerson/mise-monorepo-actions/release/comment@0000000000000000000000000000000000000000  # release-v0.1.0
+      - uses: CallumKerson/mise-monorepo-actions/release/comment@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           tag: ${{ github.event.release.tag_name }}
           token: ${{ github.token }}
