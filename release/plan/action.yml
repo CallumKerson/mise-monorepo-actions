@@ -30,7 +30,7 @@ outputs:
   releases:
     description: >-
       The packages with something to release, as a JSON array of
-      `{package, version}`, for a `release/prepare` matrix. A package with a
+      `{package, version}`, for a `release/propose` matrix. A package with a
       pending release is left out
 
 runs:

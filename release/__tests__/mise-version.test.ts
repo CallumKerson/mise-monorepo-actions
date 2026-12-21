@@ -9,7 +9,7 @@ import { createGitHub } from '../__fixtures__/github.js'
 import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
 import { run as draft } from '../draft/main.js'
 import { run as plan } from '../plan/main.js'
-import { run as prepare } from '../prepare/main.js'
+import { run as propose } from '../propose/main.js'
 
 vi.mock(
   import('@actions/core'),
@@ -47,9 +47,9 @@ const actions: ActionUnderTest[] = [
     setUp: async () => setUpRelease('release/plan')
   },
   {
-    name: 'release/prepare',
-    run: prepare,
-    setUp: async () => setUpRelease('release/prepare', { package: 'web' })
+    name: 'release/propose',
+    run: propose,
+    setUp: async () => setUpRelease('release/propose', { package: 'web' })
   },
   {
     name: 'release/draft',

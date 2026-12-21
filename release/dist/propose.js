@@ -97,9 +97,9 @@ const workingTreeChanges = async (dir) => {
 		deletions: read.filter(({ contents }) => contents === null).map((file) => file.path)
 	};
 };
-// release/prepare/main.ts
+// release/propose/main.ts
 /**
-* The release/prepare action: opens or updates one package's release pull
+* The release/propose action: opens or updates one package's release pull
 * request
 */
 const nothing = {
@@ -115,7 +115,7 @@ const findPackage = (packages, name) => {
 };
 /** Protect local edits before each task and keep next-version output out of the release */
 const requireCleanCheckout = async ({ settings, nextVersionTask }, pkg) => {
-	if (!await isClean(settings.dir)) throw new Error(`${pkg.name}: run release/prepare in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`);
+	if (!await isClean(settings.dir)) throw new Error(`${pkg.name}: run release/propose in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`);
 };
 /**
 * Runs `prepare-release` for `version`, and returns what it printed and the
@@ -220,21 +220,21 @@ const revisitRelease = async (github, pkg, { open, release }) => {
 * Writes the release of `version` and opens its pull request, or revisits
 * the open one. Skips it when the checkout isn't the default branch's head,
 * so stale files never reach the pull request: the run for the newer push
-* prepares the release instead.
+* proposes the release instead.
 */
-const proposeRelease = async (preparer, pkg, version) => {
-	const { github } = preparer;
+const proposeRelease = async (proposer, pkg, version) => {
+	const { github } = proposer;
 	const base = await releaseBaseHead(github);
-	if (await commitOf(preparer.settings.dir, "HEAD") !== base.sha) {
-		warning(`${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push prepares the release`);
+	if (await commitOf(proposer.settings.dir, "HEAD") !== base.sha) {
+		warning(`${pkg.name}: skipped, as the checkout isn't ${base.branch}'s head, ${base.sha}; the run for that push proposes the release`);
 		return {
 			operation: "skipped",
 			pullRequest: null,
 			version
 		};
 	}
-	await requireCleanCheckout(preparer, pkg);
-	const release = await writeRelease(preparer, pkg, {
+	await requireCleanCheckout(proposer, pkg);
+	const release = await writeRelease(proposer, pkg, {
 		base,
 		version
 	});
@@ -245,22 +245,22 @@ const proposeRelease = async (preparer, pkg, version) => {
 	});
 };
 /**
-* Prepares the package's release, unless it has a pending release or its
+* Proposes the package's release, unless it has a pending release or its
 * `next-version` prints no version
 */
-const preparePackage = async (preparer, pkg) => {
-	const pending = await findPendingRelease(preparer.github, pkg);
+const proposePackage = async (proposer, pkg) => {
+	const pending = await findPendingRelease(proposer.github, pkg);
 	if (pending !== null) {
 		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no published release yet`);
 		return nothing;
 	}
-	await requireCleanCheckout(preparer, pkg);
-	const version = await runReleaseTask(pkg, preparer.settings, { task: preparer.nextVersionTask });
+	await requireCleanCheckout(proposer, pkg);
+	const version = await runReleaseTask(pkg, proposer.settings, { task: proposer.nextVersionTask });
 	if (version === "") {
 		info(`${pkg.name}: nothing to release`);
 		return nothing;
 	}
-	return proposeRelease(preparer, pkg, version);
+	return proposeRelease(proposer, pkg, version);
 };
 const setOutputs = ({ operation, pullRequest, version }) => {
 	setOutput("version", version);
@@ -268,8 +268,8 @@ const setOutputs = ({ operation, pullRequest, version }) => {
 	setOutput("pull-request-url", pullRequest?.url ?? "");
 	setOutput("operation", operation);
 };
-/** Prepares the release of the input package in the monorepo at `dir` */
-const prepare = async (dir) => {
+/** Proposes the release of the input package in the monorepo at `dir` */
+const propose = async (dir) => {
 	await checkMise(dir);
 	const inputs = readReleaseInputs();
 	const name = getInput("package", { required: true });
@@ -279,7 +279,7 @@ const prepare = async (dir) => {
 		prepareReleaseTask: inputs.prepareReleaseTask,
 		repositoryName: github.repository.name
 	});
-	const preparer = {
+	const proposer = {
 		github,
 		nextVersionTask: inputs.nextVersionTask,
 		prepareReleaseTask: inputs.prepareReleaseTask,
@@ -289,18 +289,18 @@ const prepare = async (dir) => {
 			repositoryUrl: github.repository.url
 		}
 	};
-	setOutputs(await preparePackage(preparer, findPackage(packages, name)));
+	setOutputs(await proposePackage(proposer, findPackage(packages, name)));
 };
 const run = async () => {
 	try {
-		await prepare(process.env.GITHUB_WORKSPACE ?? process.cwd());
+		await propose(process.env.GITHUB_WORKSPACE ?? process.cwd());
 	} catch (error) {
 		setFailed(error instanceof Error ? error : String(error));
 	}
 };
-// release/prepare/index.ts
+// release/propose/index.ts
 /**
-* The release/prepare action's entry point, which only runs it
+* The release/propose action's entry point, which only runs it
 */
 await run();
 export {};

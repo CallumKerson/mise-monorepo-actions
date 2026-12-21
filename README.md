@@ -38,7 +38,7 @@ own release actions.
 ## Setup
 
 `affected`, `release/comment`, `release/draft`, `release/plan` and
-`release/prepare` run mise, and need mise 2026.12.8 or later on `PATH`: older
+`release/propose` run mise, and need mise 2026.12.8 or later on `PATH`: older
 mise's `--affected` selects fewer tasks than it should without failing.
 Install it in an earlier step with `jdx/mise-action`, whose latest mise is new
 enough; if you pin its `version`, pin 2026.12.8 or later. Each of those
@@ -171,14 +171,15 @@ update the comment to match.
 
 `release/draft` tags each merged release pull request and drafts its
 release, `release/plan` lists the packages with something to release, and
-`release/prepare` opens one package's release pull request, so run it over
+`release/propose` opens one package's release pull request, so run it over
 that list as a matrix: one job per package, so a failure in one doesn't stop
-the others. Run `release/draft` first, in the same workflow, so that
-`release/plan` sees the drafts it made.
+the others. `release/draft` and `release/plan` can run side by side: plan
+skips any package whose latest merged release isn't published yet, whether
+draft has drafted it or not.
 
 Only pull requests from `release/<name>` into the repository's default
 branch count towards drafts and pending releases. If an open pull request
-uses that head for a different base, `release/prepare` fails before changing
+uses that head for a different base, `release/propose` fails before changing
 the branch or any pull request. Close or retarget the conflicting pull
 request before retrying.
 
@@ -195,16 +196,16 @@ drafts from earlier runs included, so your asset jobs can build from each tag
 and a rerun can finish a half-done release.
 
 A package releases one version at a time. Until its draft is published,
-`release/plan` leaves the package out and `release/prepare` skips it, so no
+`release/plan` leaves the package out and `release/propose` skips it, so no
 newer release pull request can merge and strand the draft. If an asset job
 keeps failing, fix it and rerun the workflow, or publish the draft by hand;
 the next run then plans the package again. Deleting the draft doesn't
 release the package, as `release/draft` makes it again.
 
-`release/draft`, `release/plan` and `release/prepare` need mise 2026.12.8 or
+`release/draft`, `release/plan` and `release/propose` need mise 2026.12.8 or
 later, as in [Setup](#setup).
 
-`release/draft` finds the packages as `release/plan` and `release/prepare`
+`release/draft` finds the packages as `release/plan` and `release/propose`
 do: every project that defines the `next-version` task is a package, and must
 define `prepare-release` too. If you rename those tasks, pass the same
 `next-version-task` and `prepare-release-task` inputs to all three. Draft
@@ -216,7 +217,7 @@ matches `web-v2-v1.0.0`. Rename one folder if discovery reports a conflict.
 Check historical tags when renaming or removing a package, since a task
 can still match an existing tag from a package that is no longer configured.
 
-`release/prepare` runs the package's `next-version` task, then its
+`release/propose` runs the package's `next-version` task, then its
 `prepare-release` task with `RELEASE_VERSION`, `RELEASE_TAG` and `RELEASE_URL`
 set, and commits the files that task changed through the API, so GitHub signs
 the commit. The commit's parent is the default branch's head, and
@@ -235,12 +236,12 @@ edits in `prepare-release`, including updates to a shared lockfile at the root.
 See the [custom release task contract](docs/custom-release-tasks.md) for a
 minimal task pair and the environment each action provides.
 
-Use the same concurrency group in every job that prepares a given package,
+Use the same concurrency group in every job that proposes a given package's release,
 as shown below. This lets one writer finish updating the release branch and
 pull request before another starts.
 
 Each package has at most one release pull request. When one is open and its
-title, body or files no longer match, `release/prepare` resets
+title, body or files no longer match, `release/propose` resets
 `release/<name>` to the default branch's head, commits again and updates the
 title and body, even when the version changed. It leaves a pull request in a
 merge queue alone, and skips one whose branch GitHub refuses to reset, such
@@ -248,7 +249,7 @@ as under a ruleset, each with a warning: the next push to the default branch
 retries it.
 
 Pull requests, pushes and tags made with the workflow's own `GITHUB_TOKEN`
-start no workflows, so give `release/draft` and `release/prepare` a GitHub
+start no workflows, so give `release/draft` and `release/propose` a GitHub
 App's token: then the release pull request runs your CI, and each tag starts
 any workflow that runs on tags. The App needs read and write access to contents
 and pull requests.
@@ -277,7 +278,6 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
 
   plan:
-    needs: draft
     runs-on: ubuntu-latest
     outputs:
       releases: ${{ steps.plan.outputs.releases }}
@@ -291,12 +291,12 @@ jobs:
         with:
           token: ${{ github.token }}
 
-  prepare:
+  propose:
     needs: plan
     if: needs.plan.outputs.releases != '[]'
     runs-on: ubuntu-latest
     concurrency:
-      group: release-prepare-${{ matrix.package }}
+      group: release-propose-${{ matrix.package }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
@@ -312,7 +312,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
-      - uses: CallumKerson/mise-monorepo-actions/release/prepare@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - uses: CallumKerson/mise-monorepo-actions/release/propose@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.app-token.outputs.token }}
@@ -362,7 +362,7 @@ prepare-release = { extends = "release-prepare" }
 ```
 
 Both tasks need Python 3.11 or later on `PATH`. Use the default space-delimited
-`paths-format`, or set `paths-format: json` in plan and prepare when a path
+`paths-format`, or set `paths-format: json` in plan and propose when a path
 contains whitespace. Set `RELEASE_EXTRA_PATHS` in the package config to a
 space-delimited list or JSON array of extra paths relative to the repository
 root. Set `RELEASE_CLIFF_CONFIG` to your own config file, relative to the
@@ -413,11 +413,10 @@ Install a GitHub App with repository Contents and Pull requests read/write
 permissions. Set `RELEASE_APP_CLIENT_ID` as an Actions variable and
 `RELEASE_APP_PRIVATE_KEY` as an Actions secret. The Release workflow runs on
 pushes to `main` once the variable is present. It can also be started from
-`main` with the Run workflow button. It drafts merged release pull requests,
-then publishes the drafts in parallel with planning the next proposals.
-Planning uses a fresh checkout with the new tags. Each proposal gets its own
-preparation job. This repo ships its action bundles in Git and needs no
-release asset build.
+`main` with the Run workflow button. It drafts merged release pull requests
+and then publishes the drafts, while it plans the next proposals alongside.
+Each proposal gets its own job. This repo ships its action bundles in Git and
+needs no release asset build.
 
 ## Publishing releases
 
@@ -683,14 +682,14 @@ or still a draft, fails the action.
 
 `GITHUB_TOKEN` is enough here, as nothing needs to start from its comments.
 Pass the same `next-version-task` and `prepare-release-task` as plan,
-prepare and draft if you renamed them.
+propose and draft if you renamed them.
 
 ## Retiring a stale release pull request
 
 Reverting the last releasable change can leave an open release pull request
 whose version is no longer needed. When a package's `next-version` task prints
 nothing, `release/plan` omits the package and returns `[]` if no other packages
-are due. Calling `release/prepare` for that package directly returns
+are due. Calling `release/propose` for that package directly returns
 `operation: unchanged` with an empty version, pull request number and URL.
 The previous pull request stays open.
 
@@ -699,7 +698,7 @@ branch. Check its diff against that branch, confirm the releasable change was
 reverted, and confirm the package's version task produces no version from the
 current default branch. Close the obsolete pull request manually.
 
-A pending release can also cause plan to omit a package and prepare to
+A pending release can also cause plan to omit a package and propose to
 return `unchanged`. It already has a merged pull request, and is waiting
 either for `release/draft` to create a release or for its draft to be
 published. Check the pull request and release status before treating it as

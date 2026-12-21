@@ -18,13 +18,13 @@ inputs:
   next-version-task:
     description: >-
       The task that prints a package's next version. Every project that
-      defines it is a package, so pass the one `release/prepare` uses.
+      defines it is a package, so pass the one `release/propose` uses.
       Comment only reads it to find the packages; it never runs it
     required: false
     default: next-version
   prepare-release-task:
     description: >-
-      The task that writes a package's release, as `release/prepare` uses.
+      The task that writes a package's release, as `release/propose` uses.
       Comment only reads it to find the packages; it never runs it
     required: false
     default: prepare-release

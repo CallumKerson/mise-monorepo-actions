@@ -15,10 +15,10 @@ printf 'Release %s\n' "$RELEASE_TAG"
 '''
 ```
 
-Plan and prepare independently invoke `next-version` from the package's own
-folder, unless the package has a pending release. Only prepare runs
+Plan and propose independently invoke `next-version` from the package's own
+folder, unless the package has a pending release. Only propose runs
 `prepare-release`. Draft discovers packages by the two task names and runs
-neither task. If you rename either task, set the same name in plan, prepare
+neither task. If you rename either task, set the same name in plan, propose
 and draft.
 
 | Variable | `next-version` | `prepare-release` |
@@ -37,12 +37,12 @@ Prefer JSON when paths can contain the chosen separator. The root package
 sees only `.` (or `["."]` in JSON), which covers the whole checkout.
 
 Both tasks have their stdout trimmed. Print a bare version such as `1.2.3`
-from `next-version`, and send logs from either task to stderr. Prepare
+from `next-version`, and send logs from either task to stderr. Propose
 puts the version into a pull request title such as
 `chore(release): core v1.2.3`. See [#42][version-validation] for the remaining
 validation work. The writing task's stdout becomes the pull request body.
 
-Keep `next-version` read-only. Prepare checks that the checkout is clean
+Keep `next-version` read-only. Propose checks that the checkout is clean
 before both tasks and that its commit matches the default branch head before
 preparing the release. Only `prepare-release` should edit files. The signed
 commit includes staged and unstaged edits and deletions, and non-ignored new

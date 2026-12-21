@@ -4,9 +4,9 @@
 #
 # - draft: tag each merged release pull request and draft its release.
 # - publish: publish each draft. Nothing builds assets, so it needs no wait.
-# - plan: list the packages with unreleased changes, after draft has tagged
-#   the last release.
-# - prepare: open or update each package's release pull request.
+# - plan: list the packages with unreleased changes. It skips a package whose
+#   latest release isn't published yet, so it needn't wait for draft.
+# - propose: open or update each package's release pull request.
 #
 # Every job uses the release GitHub App's token, not GITHUB_TOKEN, whose tags
 # and pull requests start no workflows.
@@ -28,7 +28,7 @@ env:
   # Skips the pnpm install, which the release tasks don't need
   MISE_ENV: release
   # Installing a tool the lockfile doesn't cover fails, instead of writing
-  # the new entry into .config/mise.lock, which release/prepare would find as
+  # the new entry into .config/mise.lock, which release/propose would find as
   # a dirty checkout
   MISE_LOCKED: "1"
 
@@ -89,7 +89,6 @@ jobs:
           tag: ${{ matrix.tag }}
 
   plan:
-    needs: draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -118,7 +117,7 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           paths-format: json  # RELEASE_EXTRA_PATHS is JSON
 
-  prepare:
+  propose:
     needs: plan
     if: needs.plan.outputs.proposals != '[]'
     runs-on: ubuntu-latest
@@ -129,7 +128,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.proposals) }}
-    name: prepare ${{ matrix.package }}
+    name: propose ${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -145,7 +144,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - uses: ./release/prepare
+      - uses: ./release/propose
         with:
           token: ${{ steps.app-token.outputs.token }}
           package: ${{ matrix.package }}
