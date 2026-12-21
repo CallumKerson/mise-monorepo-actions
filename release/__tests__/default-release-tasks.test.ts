@@ -124,6 +124,7 @@ describe('default release tasks', () => {
     { message: 'fix: repair a link', next: '0.4.4', version: '0.4.3' },
     { message: 'feat!: remove old API', next: '0.5.0', version: '0.4.3' },
     { message: 'fix!: drop old links', next: '0.5.0', version: '0.4.3' },
+    { message: 'perf: speed up a page', next: '0.4.4', version: '0.4.3' },
     { message: 'feat: add a page', next: '1.3.0', version: '1.2.3' },
     { message: 'fix: repair a link', next: '1.2.4', version: '1.2.3' },
     { message: 'feat!: remove old API', next: '2.0.0', version: '1.2.3' }
