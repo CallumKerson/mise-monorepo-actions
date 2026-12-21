@@ -447,7 +447,7 @@ Write each package's asset and publish jobs out by hand, and run them only
 when `release/reconcile` lists the package:
 
 ```yaml
-  web-assets:
+  attach-web-assets:
     needs: reconcile
     if: contains(fromJSON(needs.reconcile.outputs.releases).*.package, 'web')
     runs-on: ubuntu-latest
@@ -467,8 +467,8 @@ when `release/reconcile` lists the package:
       - run: mise run //apps/web:build
       # Upload and sign the assets here
 
-  web-publish:
-    needs: [reconcile, web-assets]
+  publish-web:
+    needs: [reconcile, attach-web-assets]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure')
       && contains(fromJSON(needs.reconcile.outputs.releases).*.package, 'web') }}
@@ -481,7 +481,7 @@ when `release/reconcile` lists the package:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
-          tag: ${{ needs.web-assets.outputs.tag }}
+          tag: ${{ needs.attach-web-assets.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
 ```
 
@@ -495,7 +495,7 @@ Put the asset and publish jobs in a reusable workflow that takes the tag, and
 call it over `release/reconcile`'s output as a matrix:
 
 ```yaml
-  release:
+  release-package:
     needs: reconcile
     if: needs.reconcile.outputs.releases != '[]'
     strategy:
@@ -524,7 +524,7 @@ on:
         required: true
 
 jobs:
-  assets:
+  attach-assets:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -537,7 +537,7 @@ jobs:
       # Upload and sign the assets here
 
   publish:
-    needs: assets
+    needs: attach-assets
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
     runs-on: ubuntu-latest
     steps:
@@ -580,7 +580,7 @@ verification policy names the calling workflow.
 Run the asset jobs and the publish jobs as two matrices over the same list:
 
 ```yaml
-  assets:
+  attach-assets:
     needs: reconcile
     if: needs.reconcile.outputs.releases != '[]'
     runs-on: ubuntu-latest
@@ -596,7 +596,7 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
       # Build, upload and sign the assets of ${{ matrix.package }} here
 
   publish:
-    needs: [reconcile, assets]
+    needs: [reconcile, attach-assets]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure')
       && needs.reconcile.outputs.releases != '[]' }}
