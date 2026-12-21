@@ -51,8 +51,8 @@ const setOutputs = (
 }
 
 /**
- * Reads the monorepo at `dir`, failing when a non-custom project has no `gateTask`
- * unless require-task is false
+ * Reads the monorepo at `dir`, failing when a non-custom project has no
+ * `gateTask` unless require-task is false
  */
 const readCheckedWorkspace = async (
   dir: string,
