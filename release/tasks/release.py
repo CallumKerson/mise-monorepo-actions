@@ -10,8 +10,8 @@ import sys
 import tomllib
 
 
-def capture(command, cwd):
-    return subprocess.run(command, cwd=cwd, check=True, text=True, stdout=subprocess.PIPE).stdout
+def capture(command, cwd, env=None):
+    return subprocess.run(command, cwd=cwd, env=env, check=True, text=True, stdout=subprocess.PIPE).stdout
 
 
 def release_paths(value):
@@ -197,9 +197,7 @@ def prepare_release(command, root, package):
     if not re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?", version):
         raise ValueError(f"invalid version for the default release task: {version!r}")
     tag = os.environ["RELEASE_TAG"]
-    notes = capture([*command, "--tag", tag, "--strip", "all"], root).strip()
-    if not notes:
-        raise ValueError(f"git-cliff produced no release notes for {tag}")
+    entry, notes = (render(command, root, tag, output) for output in ("changelog", "notes"))
     edits = version_edits(root, package, version)
     changelog = package / "CHANGELOG.md"
     current = read_text(changelog) if changelog.is_file() else "# Changelog\n"
@@ -207,12 +205,21 @@ def prepare_release(command, root, package):
     if not heading.startswith("# "):
         heading, previous = "# Changelog", current
     newline = "\r\n" if separator and heading.endswith("\r") else "\n"
-    edits[changelog] = heading.rstrip("\r") + newline * 2 + notes.replace("\n", newline) + newline
+    edits[changelog] = heading.rstrip("\r") + newline * 2 + entry.replace("\n", newline) + newline
     if previous.strip():
         edits[changelog] += newline + previous.lstrip("\r\n")
     for file, contents in edits.items():
         file.write_bytes(contents.encode("utf-8"))
     print(notes)
+
+
+def render(command, root, tag, output):
+    """Renders the release for `output`, `changelog` or `notes`, which templates read as RELEASE_OUTPUT."""
+    env = {**os.environ, "RELEASE_OUTPUT": output}
+    text = capture([*command, "--tag", tag, "--strip", "all"], root, env).strip()
+    if not text:
+        raise ValueError(f"git-cliff produced no release {output} for {tag}")
+    return text
 
 
 def main():

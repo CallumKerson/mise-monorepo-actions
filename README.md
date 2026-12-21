@@ -368,8 +368,15 @@ space-delimited list or JSON array of extra paths relative to the repository
 root. Set `RELEASE_CLIFF_CONFIG` to your own config file, relative to the
 package folder or absolute.
 
-`prepare-release` prepends the new notes to `CHANGELOG.md` and prints the
-same notes for the pull request. It updates the package's static version in
+`prepare-release` renders the release twice with git-cliff: once with
+`RELEASE_OUTPUT=changelog`, which it prepends to `CHANGELOG.md`, and once
+with `RELEASE_OUTPUT=notes`, which it prints for the pull request and
+release. The shipped config gives only the changelog a `## <tag>` heading,
+as the pull request's and release's titles name the version already. Your
+own config can read the variable with
+`get_env(name="RELEASE_OUTPUT", default="changelog")` to do the same, or to
+render anything else differently. A config that ignores it renders the same
+text for both. It updates the package's static version in
 `pyproject.toml`, `Cargo.toml` or `package.json`, in that order, or writes
 `VERSION` if none exists. When present, it updates the corresponding local
 entry in `uv.lock`, `Cargo.lock` or `package-lock.json`, looking at the

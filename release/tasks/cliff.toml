@@ -1,7 +1,11 @@
 [changelog]
+# The default prepare-release task renders this twice: for CHANGELOG.md with
+# RELEASE_OUTPUT=changelog, and for the release notes with
+# RELEASE_OUTPUT=notes. Only the changelog needs a heading, as the pull
+# request's and release's titles name the version.
 body = """
-## {{ version }}
-{% for group, entries in commits | group_by(attribute="group") %}
+{% if get_env(name="RELEASE_OUTPUT", default="changelog") == "changelog" %}## {{ version }}
+{% endif %}{% for group, entries in commits | group_by(attribute="group") %}
 ### {{ group }}
 {% for commit in entries %}
 - {{ commit.message | split(pat="\n") | first | trim }}{% if commit.breaking %} (breaking){% endif %}

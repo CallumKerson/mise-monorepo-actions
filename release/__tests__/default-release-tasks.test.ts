@@ -45,7 +45,7 @@ const runTask =
   }
 
 describe('default release tasks', () => {
-  it('releases a new package at 0.1.0 and writes its notes and version file', async () => {
+  it('releases a new package at 0.1.0 and writes its changelog and version file', async () => {
     expect.hasAssertions()
 
     const repo = await createMonorepo({ 'web/mise.toml': config })
@@ -58,14 +58,13 @@ describe('default release tasks', () => {
       RELEASE_VERSION: '0.1.0'
     })
 
-    expect(notes).toContain('## web-v0.1.0')
-    expect(notes).toContain('- add a page')
+    expect(notes).toBe('### Features\n\n- add a page')
     await expect(
       readFile(path.join(repo.dir, 'web/VERSION'), 'utf8')
     ).resolves.toBe('0.1.0\n')
     await expect(
       readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
-    ).resolves.toContain(notes)
+    ).resolves.toBe(`# Changelog\n\n## web-v0.1.0\n\n${notes}\n`)
   })
 
   it('writes notes with tight lists and one blank line between blocks', async () => {
@@ -83,8 +82,6 @@ describe('default release tasks', () => {
 
     expect(notes).toBe(
       [
-        '## web-v0.1.0',
-        '',
         '### Features',
         '',
         '- add a page',
@@ -167,7 +164,9 @@ describe('default release tasks', () => {
       ).resolves.toContain('"1.0.1"')
       await expect(
         readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
-      ).resolves.toBe(`# Changelog\n\n${notes}\n\n## web-v1.0.0\n\nOld notes\n`)
+      ).resolves.toBe(
+        `# Changelog\n\n## web-v1.0.1\n\n${notes}\n\n## web-v1.0.0\n\nOld notes\n`
+      )
     }
   )
 
@@ -196,5 +195,30 @@ describe('default release tasks', () => {
         RELEASE_VERSION: '1.0.0'
       })
     ).resolves.toBe('Custom notes for web-v1.0.0')
+    await expect(
+      readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
+    ).resolves.toBe('# Changelog\n\nCustom notes for web-v1.0.0\n')
+  })
+
+  it('lets a cliff config render the changelog and the notes differently', async () => {
+    expect.hasAssertions()
+
+    const body = '{{ get_env(name=\\"RELEASE_OUTPUT\\") }} for {{ version }}'
+    const repo = await createMonorepo({
+      'web/custom.toml': `[changelog]\nbody = "${body}"\n`,
+      'web/mise.toml': config
+    })
+    await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
+
+    await expect(
+      runTask(repo, 'web')('prepare-release', {
+        RELEASE_CLIFF_CONFIG: 'custom.toml',
+        RELEASE_TAG: 'web-v0.1.0',
+        RELEASE_VERSION: '0.1.0'
+      })
+    ).resolves.toBe('notes for web-v0.1.0')
+    await expect(
+      readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
+    ).resolves.toBe('# Changelog\n\nchangelog for web-v0.1.0\n')
   })
 })
