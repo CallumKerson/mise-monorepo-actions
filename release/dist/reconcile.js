@@ -1,9 +1,9 @@
 import { O as connect, S as readPackages, T as readWorkspace, h as draftRelease, i as setOutput, l as findMergedRelease, m as createTag, n as info, r as setFailed, t as getInput } from "./core-75dc522b.js";
 import { t as checkMise } from "./mise-a9397445.js";
-// release/draft/main.ts
+// release/reconcile/main.ts
 /**
-* The release/draft action: tags each merged release pull request and drafts
-* its release
+* The release/reconcile action: reconciles releases with merged release pull
+* requests. It tags and drafts each pending release, and lists them.
 */
 /**
 * Tags the merge commit of the merged release, unless the tag is there. Fails
@@ -41,8 +41,11 @@ const draftPackage = async (github, pkg) => {
 		version: merged.version
 	}];
 };
-/** Drafts the releases of the monorepo at `dir` and sets the outputs */
-const draft = async (dir) => {
+/**
+* Tags and drafts the pending releases of the monorepo at `dir`, and sets
+* the outputs
+*/
+const reconcile = async (dir) => {
 	await checkMise(dir);
 	const github = connect(getInput("token", { required: true }));
 	const packages = readPackages(await readWorkspace(dir), {
@@ -56,14 +59,14 @@ const draft = async (dir) => {
 };
 const run = async () => {
 	try {
-		await draft(process.env.GITHUB_WORKSPACE ?? process.cwd());
+		await reconcile(process.env.GITHUB_WORKSPACE ?? process.cwd());
 	} catch (error) {
 		setFailed(error instanceof Error ? error : String(error));
 	}
 };
-// release/draft/index.ts
+// release/reconcile/index.ts
 /**
-* The release/draft action's entry point, which only runs it
+* The release/reconcile action's entry point, which only runs it
 */
 await run();
 export {};

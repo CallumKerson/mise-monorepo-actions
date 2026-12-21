@@ -37,7 +37,7 @@ own release actions.
 
 ## Setup
 
-`affected`, `release/comment`, `release/draft`, `release/plan` and
+`affected`, `release/comment`, `release/reconcile`, `release/plan` and
 `release/propose` run mise, and need mise 2026.12.8 or later on `PATH`: older
 mise's `--affected` selects fewer tasks than it should without failing.
 Install it in an earlier step with `jdx/mise-action`, whose latest mise is new
@@ -169,13 +169,13 @@ version comment. These release workflow examples pin `release-v0.1.1`; to
 use another release, swap in the SHA of its `release-v<version>` tag and
 update the comment to match.
 
-`release/draft` tags each merged release pull request and drafts its
+`release/reconcile` tags each merged release pull request and drafts its
 release, `release/plan` lists the packages with something to release, and
 `release/propose` opens one package's release pull request, so run it over
 that list as a matrix: one job per package, so a failure in one doesn't stop
-the others. `release/draft` and `release/plan` can run side by side: plan
+the others. `release/reconcile` and `release/plan` can run side by side: plan
 skips any package whose latest merged release isn't published yet, whether
-draft has drafted it or not.
+reconcile has drafted it or not.
 
 Only pull requests from `release/<name>` into the repository's default
 branch count towards drafts and pending releases. If an open pull request
@@ -183,7 +183,7 @@ uses that head for a different base, `release/propose` fails before changing
 the branch or any pull request. Close or retarget the conflicting pull
 request before retrying.
 
-`release/draft` checks every package on every run. For each package's latest
+`release/reconcile` checks every package on every run. For each package's latest
 merged release pull request, found through the API so any merge method works,
 it creates the tag `<name>-v<version>` (`v<version>` for the root package) at
 the pull request's merge commit, then a draft release titled
@@ -200,15 +200,15 @@ A package releases one version at a time. Until its draft is published,
 newer release pull request can merge and strand the draft. If an asset job
 keeps failing, fix it and rerun the workflow, or publish the draft by hand;
 the next run then plans the package again. Deleting the draft doesn't
-release the package, as `release/draft` makes it again.
+release the package, as `release/reconcile` makes it again.
 
-`release/draft`, `release/plan` and `release/propose` need mise 2026.12.8 or
+`release/reconcile`, `release/plan` and `release/propose` need mise 2026.12.8 or
 later, as in [Setup](#setup).
 
-`release/draft` finds the packages as `release/plan` and `release/propose`
+`release/reconcile` finds the packages as `release/plan` and `release/propose`
 do: every project that defines the `next-version` task is a package, and must
 define `prepare-release` too. If you rename those tasks, pass the same
-`next-version-task` and `prepare-release-task` inputs to all three. Draft
+`next-version-task` and `prepare-release-task` inputs to all three. Reconcile
 reads them only to find the packages; it runs neither.
 
 Package names must have distinct tag patterns. For example, `web` and
@@ -249,7 +249,7 @@ as under a ruleset, each with a warning: the next push to the default branch
 retries it.
 
 Pull requests, pushes and tags made with the workflow's own `GITHUB_TOKEN`
-start no workflows, so give `release/draft` and `release/propose` a GitHub
+start no workflows, so give `release/reconcile` and `release/propose` a GitHub
 App's token: then the release pull request runs your CI, and each tag starts
 any workflow that runs on tags. The App needs read and write access to contents
 and pull requests.
@@ -260,10 +260,10 @@ on:
     branches: [main]
 
 jobs:
-  draft:
+  reconcile:
     runs-on: ubuntu-latest
     outputs:
-      releases: ${{ steps.draft.outputs.releases }}
+      releases: ${{ steps.reconcile.outputs.releases }}
     steps:
       - id: app-token
         uses: actions/create-github-app-token@v3
@@ -272,8 +272,8 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      - id: draft
-        uses: CallumKerson/mise-monorepo-actions/release/draft@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - id: reconcile
+        uses: CallumKerson/mise-monorepo-actions/release/reconcile@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
         with:
           token: ${{ steps.app-token.outputs.token }}
 
@@ -439,24 +439,24 @@ if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
 
 It publishes once every job it needs has succeeded or been skipped, and
 never after a failure or a cancelled run. There are three ways to lay the
-jobs out per package; each starts from the `draft` job above.
+jobs out per package; each starts from the `reconcile` job above.
 
 ### One job per package
 
 Write each package's asset and publish jobs out by hand, and run them only
-when `release/draft` lists the package:
+when `release/reconcile` lists the package:
 
 ```yaml
   web-assets:
-    needs: draft
-    if: contains(fromJSON(needs.draft.outputs.releases).*.package, 'web')
+    needs: reconcile
+    if: contains(fromJSON(needs.reconcile.outputs.releases).*.package, 'web')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - id: tag
         env:
-          RELEASES: ${{ needs.draft.outputs.releases }}
+          RELEASES: ${{ needs.reconcile.outputs.releases }}
         run: >-
           jq -r '.[] | select(.package == "web") | "tag=\(.tag)"'
           <<< "$RELEASES" >> "$GITHUB_OUTPUT"
@@ -468,10 +468,10 @@ when `release/draft` lists the package:
       # Upload and sign the assets here
 
   web-publish:
-    needs: [draft, web-assets]
+    needs: [reconcile, web-assets]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure')
-      && contains(fromJSON(needs.draft.outputs.releases).*.package, 'web') }}
+      && contains(fromJSON(needs.reconcile.outputs.releases).*.package, 'web') }}
     runs-on: ubuntu-latest
     steps:
       - id: app-token
@@ -492,16 +492,16 @@ package, and a new package needs new jobs before it can be published.
 ### A reusable workflow per package
 
 Put the asset and publish jobs in a reusable workflow that takes the tag, and
-call it over `release/draft`'s output as a matrix:
+call it over `release/reconcile`'s output as a matrix:
 
 ```yaml
   release:
-    needs: draft
-    if: needs.draft.outputs.releases != '[]'
+    needs: reconcile
+    if: needs.reconcile.outputs.releases != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.draft.outputs.releases) }}
+        include: ${{ fromJSON(needs.reconcile.outputs.releases) }}
     uses: ./.github/workflows/release-package.yaml
     with:
       package: ${{ matrix.package }}
@@ -581,13 +581,13 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
 
 ```yaml
   assets:
-    needs: draft
-    if: needs.draft.outputs.releases != '[]'
+    needs: reconcile
+    if: needs.reconcile.outputs.releases != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.draft.outputs.releases) }}
+        include: ${{ fromJSON(needs.reconcile.outputs.releases) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -596,15 +596,15 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
       # Build, upload and sign the assets of ${{ matrix.package }} here
 
   publish:
-    needs: [draft, assets]
+    needs: [reconcile, assets]
     if: >-
       ${{ !cancelled() && !contains(needs.*.result, 'failure')
-      && needs.draft.outputs.releases != '[]' }}
+      && needs.reconcile.outputs.releases != '[]' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.draft.outputs.releases) }}
+        include: ${{ fromJSON(needs.reconcile.outputs.releases) }}
     steps:
       - id: app-token
         uses: actions/create-github-app-token@v3
@@ -673,7 +673,7 @@ comment from each package's release.
 
 The action finds the pull requests through GitHub's GraphQL API, so a
 shallow checkout is enough: it reads the workspace only to find the tag's
-package and its paths. It needs mise, as `release/draft` does. Each comment
+package and its paths. It needs mise, as `release/reconcile` does. Each comment
 ends with a hidden marker for the tag, so a rerun skips the pull requests
 that have it. The `pull-requests` output lists every pull request the
 release includes, and `commented` those this run commented on, both as JSON
@@ -682,7 +682,7 @@ or still a draft, fails the action.
 
 `GITHUB_TOKEN` is enough here, as nothing needs to start from its comments.
 Pass the same `next-version-task` and `prepare-release-task` as plan,
-propose and draft if you renamed them.
+propose and reconcile if you renamed them.
 
 ## Retiring a stale release pull request
 
@@ -700,6 +700,6 @@ current default branch. Close the obsolete pull request manually.
 
 A pending release can also cause plan to omit a package and propose to
 return `unchanged`. It already has a merged pull request, and is waiting
-either for `release/draft` to create a release or for its draft to be
+either for `release/reconcile` to create a release or for its draft to be
 published. Check the pull request and release status before treating it as
 an obsolete proposal.

@@ -71,10 +71,10 @@ describe('committed release entry points', () => {
     pr.state = 'closed'
     github.repository.refs.set('heads/main', sha)
 
-    const draft = await runEntry('release/draft', repo.dir, { token })
+    const reconcile = await runEntry('release/reconcile', repo.dir, { token })
 
     expect({
-      output: JSON.parse(draft('releases')),
+      output: JSON.parse(reconcile('releases')),
       releases: github.repository.releases,
       tagSha: github.repository.refs.get(`tags/${tag}`)
     }).toMatchObject({

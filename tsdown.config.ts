@@ -29,10 +29,10 @@ export default defineConfig([
     ...bundle,
     entry: {
       comment: 'release/comment/index.ts',
-      draft: 'release/draft/index.ts',
       plan: 'release/plan/index.ts',
       propose: 'release/propose/index.ts',
-      publish: 'release/publish/index.ts'
+      publish: 'release/publish/index.ts',
+      reconcile: 'release/reconcile/index.ts'
     },
     outDir: 'release/dist'
   }

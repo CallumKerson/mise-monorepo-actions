@@ -66,7 +66,7 @@ describe('release/publish', () => {
     await run()
 
     expect(action().failure).toBe(
-      "Tag web-v1.2.0 has no release to publish. Pass a tag from release/draft's releases output."
+      "Tag web-v1.2.0 has no release to publish. Pass a tag from release/reconcile's releases output."
     )
     expect(github.repository.releases).toMatchObject([
       { draft: true, tagName: 'web-v1.1.0' }

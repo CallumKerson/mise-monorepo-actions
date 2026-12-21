@@ -1,5 +1,5 @@
 /**
- * The release/draft action, driven as a workflow drives it: a fixture
+ * The release/reconcile action, driven as a workflow drives it: a fixture
  * monorepo and a fake GitHub repository in, then outputs and the repository's
  * tags and releases out
  */
@@ -7,7 +7,7 @@ import { action, setUpAction } from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
 import { createGitHub } from '../__fixtures__/github.js'
 import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
-import { run } from '../draft/main.js'
+import { run } from '../reconcile/main.js'
 
 vi.mock(
   import('@actions/core'),
@@ -26,13 +26,13 @@ const releases = (): unknown => JSON.parse(action().outputs.releases ?? 'null')
 /** A made-up commit SHA, `character` 40 times */
 const sha = (character: string): string => character.repeat(40)
 
-describe('release/draft', () => {
+describe('release/reconcile', () => {
   it('needs no GitHub access when there are no packages', async () => {
     expect.hasAssertions()
 
     await createMonorepo({ 'docs/mise.toml': '' })
     await createGitHub()
-    await setUpAction('release/draft', { token: 'unused-token' })
+    await setUpAction('release/reconcile', { token: 'unused-token' })
 
     await run()
 
@@ -53,7 +53,7 @@ describe('release/draft', () => {
       },
       { merged: true }
     )
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -77,7 +77,7 @@ describe('release/draft', () => {
       },
       { merged: true }
     )
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -117,7 +117,7 @@ describe('release/draft', () => {
     )
     github.repository.refs.set('tags/web-v1.2.0', sha('b'))
     github.addRelease({ name: 'web v1.2.0', tagName: 'web-v1.2.0' })
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -149,7 +149,7 @@ describe('release/draft', () => {
         { merged: true }
       )
       github.addRelease({ name: 'web v1.2.0', tagName: 'web-v1.2.0' })
-      await setUpAction('release/draft', { token: 'test-token' })
+      await setUpAction('release/reconcile', { token: 'test-token' })
 
       await run()
 
@@ -173,7 +173,7 @@ describe('release/draft', () => {
       )
       github.repository.refs.set('tags/web-v1.2.0', sha('c'))
       github.addRelease({ name: 'web v1.2.0', tagName: 'web-v1.2.0' })
-      await setUpAction('release/draft', { token: 'test-token' })
+      await setUpAction('release/reconcile', { token: 'test-token' })
 
       await run()
 
@@ -198,7 +198,7 @@ describe('release/draft', () => {
         { merged: true }
       )
       github.repository.refs.set('tags/web-v1.2.0', sha('b'))
-      await setUpAction('release/draft', { token: 'test-token' })
+      await setUpAction('release/reconcile', { token: 'test-token' })
 
       await run()
 
@@ -222,7 +222,7 @@ describe('release/draft', () => {
         { merged: true }
       )
       github.repository.refs.set('tags/web-v1.2.0', sha('c'))
-      await setUpAction('release/draft', { token: 'test-token' })
+      await setUpAction('release/reconcile', { token: 'test-token' })
 
       await run()
 
@@ -247,7 +247,7 @@ describe('release/draft', () => {
       )
       github.repository.refs.set('tags/web-v1.2.0', sha('d'))
       github.repository.tagObjects.set(sha('d'), sha('b'))
-      await setUpAction('release/draft', { token: 'test-token' })
+      await setUpAction('release/reconcile', { token: 'test-token' })
 
       await run()
 
@@ -276,7 +276,7 @@ describe('release/draft', () => {
       },
       { merged: true }
     )
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -330,7 +330,7 @@ describe('release/draft', () => {
       head: 'release/docs',
       title: 'chore(release): docs v0.1.0'
     })
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -364,7 +364,7 @@ describe('release/draft', () => {
       github.addRelease({ draft: false, tagName: `archive-v1.0.${index}` })
     }
     github.addRelease({ draft: false, tagName: 'docs-v1.1.0' })
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -396,7 +396,7 @@ describe('release/draft', () => {
     )
     github.repository.refs.set('tags/web-v1.2.0', sha('b'))
     github.addRelease({ draft: false, tagName: 'web-v1.2.0' })
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -420,7 +420,7 @@ describe('release/draft', () => {
       },
       { merged: true }
     )
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 
@@ -440,7 +440,7 @@ describe('release/draft', () => {
       { head: 'release/web', title: 'Release web 1.2.0' },
       { merged: true }
     )
-    await setUpAction('release/draft', { token: 'test-token' })
+    await setUpAction('release/reconcile', { token: 'test-token' })
 
     await run()
 

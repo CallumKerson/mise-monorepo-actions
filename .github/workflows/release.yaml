@@ -2,10 +2,10 @@
 # release actions. Each package defines the `next-version` and
 # `prepare-release` mise tasks the actions run.
 #
-# - draft: tag each merged release pull request and draft its release.
+# - reconcile: tag and draft each merged release pull request's release.
 # - publish: publish each draft. Nothing builds assets, so it needs no wait.
 # - plan: list the packages with unreleased changes. It skips a package whose
-#   latest release isn't published yet, so it needn't wait for draft.
+#   latest release isn't published yet, so it needn't wait for reconcile.
 # - propose: open or update each package's release pull request.
 #
 # Every job uses the release GitHub App's token, not GITHUB_TOKEN, whose tags
@@ -33,14 +33,14 @@ env:
   MISE_LOCKED: "1"
 
 jobs:
-  draft:
+  reconcile:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     outputs:
-      drafts: ${{ steps.draft.outputs.releases }}
+      drafts: ${{ steps.reconcile.outputs.releases }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -56,14 +56,14 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: read
-      - id: draft
-        uses: ./release/draft
+      - id: reconcile
+        uses: ./release/reconcile
         with:
           token: ${{ steps.app-token.outputs.token }}
 
   publish:
-    needs: draft
-    if: needs.draft.outputs.drafts != '[]'
+    needs: reconcile
+    if: needs.reconcile.outputs.drafts != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.draft.outputs.drafts) }}
+        include: ${{ fromJSON(needs.reconcile.outputs.drafts) }}
     name: publish ${{ matrix.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
