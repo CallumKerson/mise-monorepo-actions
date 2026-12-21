@@ -17934,8 +17934,8 @@ const setOutputs = (range, { matrix }, disableTools) => {
 	setOutput("disable-tools", disableTools);
 };
 /**
-* Reads the monorepo at `dir`, failing when a non-custom project has no `gateTask`
-* unless require-task is false
+* Reads the monorepo at `dir`, failing when a non-custom project has no
+* `gateTask` unless require-task is false
 */
 const readCheckedWorkspace = async (dir, gateTask) => {
 	const workspace = await readWorkspace(dir);

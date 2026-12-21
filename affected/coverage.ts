@@ -1,3 +1,7 @@
+/**
+ * The coverage check: every project other than `custom:` ones defines the
+ * gate task
+ */
 import type { Workspace } from '../shared/workspace.js'
 
 /** Fails naming each non-custom project with no `gateTask` */
