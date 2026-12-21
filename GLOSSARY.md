@@ -53,5 +53,5 @@ once the caller's jobs for it pass.
 **Pending release**:
 A package's latest merged release pull request whose tag has no published
 release yet: either no release or a draft. `release/plan` and
-`release/prepare` skip its package, so a package releases one version at a
+`release/propose` skip its package, so a package releases one version at a
 time.

@@ -1,4 +1,4 @@
-name: Release prepare
+name: Release propose
 description: >-
   Opens or updates one package's release pull request in a mise monorepo
 author: Callum Kerson
@@ -6,7 +6,7 @@ author: Callum Kerson
 inputs:
   package:
     description: >-
-      The package to prepare, as `release/plan` lists it in `releases`
+      The package to propose a release for, as `release/plan` lists it in `releases`
     required: true
   token:
     description: >-
@@ -49,4 +49,4 @@ outputs:
 
 runs:
   using: node24
-  main: ../dist/prepare.js
+  main: ../dist/propose.js

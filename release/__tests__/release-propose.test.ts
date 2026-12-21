@@ -1,5 +1,5 @@
 /**
- * The release/prepare action, driven as a workflow drives it: a fixture
+ * The release/propose action, driven as a workflow drives it: a fixture
  * monorepo and a fake GitHub repository in, then outputs, logs and the
  * repository's pull requests and branches out
  */
@@ -12,7 +12,7 @@ import { action, logged, setUpAction } from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { run } from '../prepare/main.js'
+import { run } from '../propose/main.js'
 
 vi.mock(
   import('@actions/core'),
@@ -55,7 +55,7 @@ const webMonorepo = async (
   return { github, repo }
 }
 
-describe('release/prepare', () => {
+describe('release/propose', () => {
   it('refuses to update a release branch shared with a maintenance pull request', async () => {
     expect.hasAssertions()
 
@@ -72,7 +72,7 @@ describe('release/prepare', () => {
       title: 'chore(release): web v1.1.1'
     })
     const before = structuredClone(github.repository.pullRequests)
-    await setUpAction('release/prepare', {
+    await setUpAction('release/propose', {
       package: 'web',
       token: 'test-token'
     })
@@ -135,7 +135,7 @@ describe('release/prepare', () => {
           'heads/main',
           await repo.git('rev-parse', 'HEAD')
         )
-        await setUpAction('release/prepare', {
+        await setUpAction('release/propose', {
           package: 'web',
           token: 'test-token'
         })
@@ -165,7 +165,7 @@ describe('release/prepare', () => {
         }
         await repo.git('config', 'status.showUntrackedFiles', 'no')
         const before = await repo.git('status', '--porcelain', '-uall', '-z')
-        await setUpAction('release/prepare', {
+        await setUpAction('release/propose', {
           package: 'web',
           token: 'test-token'
         })
@@ -198,7 +198,7 @@ describe('release/prepare', () => {
       if (existing !== undefined) {
         await writeFile(note, existing)
       }
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -233,7 +233,7 @@ describe('release/prepare', () => {
         },
         { merged: true }
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -252,7 +252,7 @@ describe('release/prepare', () => {
       github.repository.afterDefaultBranchRead = (): void => {
         github.repository.refs.set('heads/main', 'c'.repeat(40))
       }
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -281,7 +281,7 @@ describe('release/prepare', () => {
 
       const { github } = await webMonorepo()
       const main = github.repository.refs.get('heads/main')
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -339,7 +339,7 @@ describe('release/prepare', () => {
         'heads/main',
         await repo.git('rev-parse', 'HEAD')
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -369,7 +369,7 @@ describe('release/prepare', () => {
         { merged: true }
       )
       github.addRelease({ draft: false, tagName: 'web-v1.1.0' })
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -390,7 +390,7 @@ describe('release/prepare', () => {
       const { github } = await webMonorepo()
       github.repository.refs.set('heads/release/web', 'b'.repeat(40))
       github.repository.protectedBranches.add('release/web')
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -424,7 +424,7 @@ describe('release/prepare', () => {
         'heads/main',
         await repo.git('rev-parse', 'HEAD')
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'shop',
         token: 'test-token'
       })
@@ -472,7 +472,7 @@ describe('release/prepare', () => {
             }
           }
         }
-        await setUpAction('release/prepare', {
+        await setUpAction('release/propose', {
           package: 'web',
           token: 'test-token'
         })
@@ -506,7 +506,7 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -516,7 +516,7 @@ describe('release/prepare', () => {
         'apps/web/mise.toml': preparingTasks('1.3.0')
       })
       github.repository.refs.set('heads/main', main)
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -555,7 +555,7 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -569,7 +569,7 @@ describe('release/prepare', () => {
             .replace('rm -f OLD.md', 'printf "new\\n" > NEW.md')
         })
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -600,7 +600,7 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -617,7 +617,7 @@ describe('release/prepare', () => {
         'heads/main',
         await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -644,7 +644,7 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -656,7 +656,7 @@ describe('release/prepare', () => {
         'heads/main',
         await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -715,7 +715,7 @@ describe('release/prepare', () => {
         })
         github.repository.refUpdateFailure = { headers, message, status }
         const before = structuredClone(github.repository.pullRequests)
-        await setUpAction('release/prepare', {
+        await setUpAction('release/propose', {
           package: 'web',
           token: 'test-token'
         })
@@ -745,7 +745,7 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -756,7 +756,7 @@ describe('release/prepare', () => {
         'heads/main',
         await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
       )
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -776,7 +776,7 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github } = await webMonorepo('')
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -811,7 +811,7 @@ describe('release/prepare', () => {
         if (draft) {
           github.addRelease({ tagName: 'web-v1.1.0' })
         }
-        await setUpAction('release/prepare', {
+        await setUpAction('release/propose', {
           package: 'web',
           token: 'test-token'
         })
@@ -836,7 +836,7 @@ describe('release/prepare', () => {
 
       const { github } = await webMonorepo()
       github.repository.refs.set('heads/main', 'c'.repeat(40))
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -852,7 +852,7 @@ describe('release/prepare', () => {
       })
       expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
       expect(logged('warning')).toContain(
-        `web: skipped, as the checkout isn't main's head, ${'c'.repeat(40)}; the run for that push prepares the release`
+        `web: skipped, as the checkout isn't main's head, ${'c'.repeat(40)}; the run for that push proposes the release`
       )
     })
 
@@ -860,14 +860,14 @@ describe('release/prepare', () => {
       expect.hasAssertions()
 
       const { github, repo } = await webMonorepo()
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
       await run()
       const head = github.repository.refs.get('heads/release/web')
       await repo.git('reset', '--hard', '--quiet')
-      await setUpAction('release/prepare', {
+      await setUpAction('release/propose', {
         package: 'web',
         token: 'test-token'
       })
@@ -917,14 +917,14 @@ describe('release/prepare', () => {
       'heads/main',
       await repo.git('rev-parse', 'HEAD')
     )
-    await setUpAction('release/prepare', {
+    await setUpAction('release/propose', {
       package: 'web',
       token: 'test-token'
     })
     await run()
     await repo.git('clean', '-fdq')
     await writeFile(path.join(repo.dir, 'apps/web/smaller'), '')
-    await setUpAction('release/prepare', {
+    await setUpAction('release/propose', {
       package: 'web',
       token: 'test-token'
     })
@@ -948,7 +948,7 @@ describe('release/prepare', () => {
     expect.hasAssertions()
 
     await webMonorepo()
-    await setUpAction('release/prepare', {
+    await setUpAction('release/propose', {
       package: 'api',
       token: 'test-token'
     })

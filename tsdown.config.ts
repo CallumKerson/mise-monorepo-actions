@@ -31,7 +31,7 @@ export default defineConfig([
       comment: 'release/comment/index.ts',
       draft: 'release/draft/index.ts',
       plan: 'release/plan/index.ts',
-      prepare: 'release/prepare/index.ts',
+      propose: 'release/propose/index.ts',
       publish: 'release/publish/index.ts'
     },
     outDir: 'release/dist'

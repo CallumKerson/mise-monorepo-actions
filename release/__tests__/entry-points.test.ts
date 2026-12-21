@@ -39,19 +39,19 @@ describe('committed release entry points', () => {
       { package: 'web', version }
     ])
 
-    const prepare = await runEntry('release/prepare', repo.dir, {
+    const propose = await runEntry('release/propose', repo.dir, {
       package: 'web',
       token
     })
 
     const [pr] = github.repository.pullRequests
     if (pr === undefined) {
-      throw new Error('release/prepare did not create a pull request')
+      throw new Error('release/propose did not create a pull request')
     }
 
     expect({
-      number: prepare('pull-request-number'),
-      operation: prepare('operation'),
+      number: propose('pull-request-number'),
+      operation: propose('operation'),
       pr
     }).toMatchObject({
       number: '1',
