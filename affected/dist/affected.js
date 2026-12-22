@@ -17874,34 +17874,117 @@ const readDisableTools = async (dir, file) => {
 	return Object.keys(tools).join(",");
 };
 // affected/summary.ts
-/** One of mise's reasons for a project being affected, as prose */
-const describeReason = (reason) => {
-	switch (reason.type) {
-		case "changed-path": return `changed \`${reason.path}\``;
-		case "dependent": return `depends on \`${reason.dependency}\``;
-		case "global-path": return `\`${reason.path}\` affects every project`;
-		default: return JSON.stringify(reason);
-	}
+/** The most files the note on files that affect every project lists */
+const MAX_GLOBAL_FILES = 10;
+/** The most changed files a table row lists */
+const MAX_ROW_FILES = 3;
+/** The most arrows in the chart: past this it is too dense to read */
+const MAX_ARROWS = 50;
+const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+/** `values` as code, with a count in place of any past `limit` */
+const codeList = (values, limit = values.length) => {
+	const shown = values.slice(0, limit).map((value) => `\`${value}\``);
+	const hidden = values.length - shown.length;
+	return hidden > 0 ? [...shown, `+${hidden} more`] : shown;
 };
-/** A list item for a folder, with its reasons unless it is a full run */
-const describeFolder = ({ name, reasons }, full) => full ? `- ${name}` : `- ${name}: ${reasons.map((reason) => describeReason(reason)).join(", ")}`;
+/** The plan's projects and folders, sorted by folder */
+const itemsOf = ({ projects, folders }) => {
+	const roots = new Map(projects.map(({ id, root }) => [id, root]));
+	const itemOf = ({ root, reasons }, isProject) => ({
+		changed: reasons.flatMap((reason) => reason.type === "changed-path" ? [reason.path] : []),
+		dependencies: reasons.flatMap((reason) => reason.type === "dependent" ? [roots.get(reason.dependency) ?? reason.dependency] : []),
+		isProject,
+		root
+	});
+	return [...projects.map((project) => itemOf(project, true)), ...folders.map((folder) => itemOf(folder, false))].toSorted((first, second) => first.root.localeCompare(second.root));
+};
+/** The changed files that affect every project */
+const globalFilesOf = ({ projects, folders }) => [...new Set([...projects, ...folders].flatMap(({ reasons }) => reasons).flatMap((reason) => reason.type === "global-path" ? [reason.path] : []))];
+const heading = ({ projects, folders }) => {
+	const others = folders.length === 0 ? "" : ` and ${plural(folders.length, "other folder")}`;
+	return `## ${plural(projects.length, "affected project")}${others}`;
+};
+const globalNote = (files) => {
+	return [
+		"> [!NOTE]",
+		`> **Every project is affected**, because the following ${files.length === 1 ? "file affects" : "files affect"} all projects:`,
+		">",
+		...codeList(files, MAX_GLOBAL_FILES).map((file) => `> - ${file}`)
+	].join("\n");
+};
+/** A table of `items`, leaving out any column that would be empty */
+const table = (items) => {
+	const columns = [
+		{
+			cells: items.map(({ root, isProject }) => `\`${root}\`${isProject ? "" : " (no project)"}`),
+			title: "Project"
+		},
+		{
+			cells: items.map(({ changed }) => codeList(changed, MAX_ROW_FILES).join("<br>")),
+			title: "Changed files"
+		},
+		{
+			cells: items.map(({ dependencies }) => codeList(dependencies).join("<br>")),
+			title: "Depends on"
+		}
+	].filter(({ cells }) => cells.some(Boolean));
+	return [
+		columns.map(({ title }) => title),
+		columns.map(() => "---"),
+		...items.map((_item, index) => columns.map(({ cells }) => cells[index].replaceAll("|", String.raw`\|`)))
+	].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+};
+/**
+* A chart of how the changes spread, with an arrow from each project to those
+* that depend on it. Projects with no arrow are left out, and there is no
+* chart without arrows or with too many to read.
+*/
+const chart = (items) => {
+	const arrows = items.flatMap(({ root, dependencies }) => dependencies.map((dependency) => ({
+		from: dependency,
+		to: root
+	})));
+	if (arrows.length === 0 || arrows.length > MAX_ARROWS) return [];
+	const changes = new Map(items.map(({ root, changed }) => [root, changed]));
+	const roots = [...new Set(arrows.flatMap(({ from, to }) => [from, to]))];
+	const nodes = roots.map((root, index) => {
+		const count = changes.get(root)?.length ?? 0;
+		return `  p${index}["${count === 0 ? root : `${root}<br>${plural(count, "file")} changed`}"]`;
+	});
+	const lines = arrows.map(({ from, to }) => `  p${roots.indexOf(from)} --> p${roots.indexOf(to)}`);
+	return [[
+		"```mermaid",
+		"graph LR",
+		...nodes,
+		...lines,
+		"```"
+	].join("\n")];
+};
+const collapsed = (content) => `<details><summary>Show all</summary>\n\n${content}\n\n</details>`;
+/** The affected projects and why, folded away when it is all of them */
+const describeItems = (plan, full) => {
+	const items = itemsOf(plan);
+	if (items.length === 0) return [];
+	if (full) return [collapsed(table(items.map((item) => ({
+		...item,
+		changed: [],
+		dependencies: []
+	}))))];
+	const globalFiles = globalFilesOf(plan);
+	return globalFiles.length > 0 ? [globalNote(globalFiles), collapsed(table(items))] : [...chart(items), table(items)];
+};
 /**
 * Writes the job summary: what the run compares, in `rangeText`, then each
 * affected project and each folder that is no project but has an entry, with
 * their reasons unless the run is `full`
 */
-const writeSummary = async (rangeText, { projects, folders }, full) => {
-	const items = [...projects.map((project) => ({
-		name: `\`${project.root}\` (\`${project.id}\`)`,
-		reasons: project.reasons,
-		root: project.root
-	})), ...folders.map((folder) => ({
-		name: `\`${folder.root}\` (no project)`,
-		reasons: folder.reasons,
-		root: folder.root
-	}))].toSorted((first, second) => first.root.localeCompare(second.root));
-	const list = items.length === 0 ? "No project is affected." : items.map((item) => describeFolder(item, full)).join("\n");
-	await summary.addRaw(`## Affected projects\n\n${rangeText}.\n\n${list}\n`).write();
+const writeSummary = async (rangeText, plan, full) => {
+	const sections = [
+		heading(plan),
+		`${rangeText}.`,
+		...describeItems(plan, full)
+	];
+	await summary.addRaw(`${sections.join("\n\n")}\n`).write();
 };
 // affected/main.ts
 /**

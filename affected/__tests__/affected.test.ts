@@ -409,12 +409,18 @@ describe('affected', () => {
 
       await expect(summaryText()).resolves.toBe(
         [
-          '## Affected projects',
+          '## 2 affected projects',
           '',
           'Full run: every project counts as changed, as the full input is true.',
           '',
-          '- `apps/cli` (`custom:apps/cli`)',
-          '- `apps/web` (`custom:apps/web`)',
+          '<details><summary>Show all</summary>',
+          '',
+          '| Project |',
+          '| --- |',
+          '| `apps/cli` |',
+          '| `apps/web` |',
+          '',
+          '</details>',
           ''
         ].join('\n')
       )
@@ -679,12 +685,23 @@ describe('affected', () => {
       ])
       await expect(summaryText()).resolves.toBe(
         [
-          '## Affected projects',
+          '## 1 affected project and 1 other folder',
           '',
           `Comparing with ${start}, the merge base with origin/main.`,
           '',
-          '- `apps/web` (`custom:apps/web`): `tools/run.sh` affects every project',
-          '- `tools` (no project): changed `tools/run.sh`, `tools/run.sh` affects every project',
+          '> [!NOTE]',
+          '> **Every project is affected**, because the following file affects all projects:',
+          '>',
+          '> - `tools/run.sh`',
+          '',
+          '<details><summary>Show all</summary>',
+          '',
+          '| Project | Changed files |',
+          '| --- | --- |',
+          '| `apps/web` |  |',
+          '| `tools` (no project) | `tools/run.sh` |',
+          '',
+          '</details>',
           ''
         ].join('\n')
       )
@@ -739,12 +756,97 @@ describe('affected', () => {
       expect(action().failure).toBeUndefined()
       await expect(summaryText()).resolves.toBe(
         [
-          '## Affected projects',
+          '## 2 affected projects',
           '',
           `Comparing with ${start}, the merge base with origin/main.`,
           '',
-          '- `apps/web` (`node:web`): depends on `node:util`',
-          '- `libs/util` (`node:util`): changed `libs/util/index.ts`, changed `libs/util/types.ts`',
+          '```mermaid',
+          'graph LR',
+          '  p0["libs/util<br>2 files changed"]',
+          '  p1["apps/web"]',
+          '  p0 --> p1',
+          '```',
+          '',
+          '| Project | Changed files | Depends on |',
+          '| --- | --- | --- |',
+          '| `apps/web` |  | `libs/util` |',
+          '| `libs/util` | `libs/util/index.ts`<br>`libs/util/types.ts` |  |',
+          ''
+        ].join('\n')
+      )
+    })
+
+    it('shortens a long list of changed files in the job summary', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'apps/cli/mise.toml': tasks('test'),
+        'apps/web/mise.toml': tasks('test')
+      })
+      const start = await pullRequest(repo)
+      await repo.commit({
+        'apps/web/a.ts': '',
+        'apps/web/b.ts': '',
+        'apps/web/c.ts': '',
+        'apps/web/d.ts': '',
+        'apps/web/e.ts': ''
+      })
+      await setUpAction('affected')
+
+      await run()
+
+      await expect(summaryText()).resolves.toBe(
+        [
+          '## 1 affected project',
+          '',
+          `Comparing with ${start}, the merge base with origin/main.`,
+          '',
+          '| Project | Changed files |',
+          '| --- | --- |',
+          '| `apps/web` | `apps/web/a.ts`<br>`apps/web/b.ts`<br>`apps/web/c.ts`<br>+2 more |',
+          ''
+        ].join('\n')
+      )
+    })
+
+    it('lists files that affect every project once in the job summary', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo(
+        pnpmMonorepo(
+          { 'apps/web': ['util'], 'libs/util': [] },
+          {
+            'apps/web/mise.toml': tasks('test'),
+            'libs/util/mise.toml': tasks('test')
+          }
+        )
+      )
+      const start = await pullRequest(repo)
+      await repo.commit({ 'one.sh': 'echo\n', 'two.sh': 'echo\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      await expect(summaryText()).resolves.toBe(
+        [
+          '## 2 affected projects',
+          '',
+          `Comparing with ${start}, the merge base with origin/main.`,
+          '',
+          '> [!NOTE]',
+          '> **Every project is affected**, because the following files affect all projects:',
+          '>',
+          '> - `one.sh`',
+          '> - `two.sh`',
+          '',
+          '<details><summary>Show all</summary>',
+          '',
+          '| Project | Depends on |',
+          '| --- | --- |',
+          '| `apps/web` | `libs/util` |',
+          '| `libs/util` |  |',
+          '',
+          '</details>',
           ''
         ].join('\n')
       )
@@ -761,11 +863,9 @@ describe('affected', () => {
 
       await expect(summaryText()).resolves.toBe(
         [
-          '## Affected projects',
+          '## 0 affected projects',
           '',
           `Comparing with ${start}, the merge base with origin/main.`,
-          '',
-          'No project is affected.',
           ''
         ].join('\n')
       )
