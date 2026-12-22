@@ -2,5 +2,8 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>CallumKerson/renovate-config#v1.4.0"
+  ],
+  "gitIgnoredAuthors": [
+    "337474389+callumkerson-release[bot]@users.noreply.github.com"
   ]
 }
