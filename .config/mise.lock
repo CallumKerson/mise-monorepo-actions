@@ -263,10 +263,10 @@ specifiers = ["1.97.0"]
 repository = "github.com/oxc-project/oxc"
 
 [[tools."npm:oxlint-tsgolint"]]
-version = "7.0.2009"
-aube = { path = "mise/locks/npm-oxlint-tsgolint/7.0.2009", digest = "sha256:adedbe72fe6049c6d90370e900444a46d86cdc0722a473d947b20ca62aaa2675" }
+version = "7.1.2000"
+aube = { path = "mise/locks/npm-oxlint-tsgolint/7.1.2000", digest = "sha256:765ef1fdc787c82785e269bbb3efd23c4219f5fc82af58816f84429f0fbaa78b" }
 backend = "npm:oxlint-tsgolint"
-specifiers = ["7.0.2009"]
+specifiers = ["7.1.2000"]
 
 [tools."npm:oxlint-tsgolint".provenance]
 repository = "github.com/oxc-project/tsgolint"
