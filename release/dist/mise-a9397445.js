@@ -1,4 +1,4 @@
-import { E as capture } from "./core-75dc522b.js";
+import { capture } from "./core-7567d21e.js";
 // shared/mise.ts
 /**
 * The mise every action that runs mise needs: on PATH, and at least
@@ -50,4 +50,4 @@ const checkMise = async (dir) => {
 	if (version === null) throw new Error(`mise --version printed ${JSON.stringify(output)}: expected it to start with a version such as ${minimumMiseVersion}`);
 	if (isOlder(fieldsOf(version), minimumFields)) throw new Error(`mise ${version} is older than ${minimumMiseVersion}, the oldest these actions support: pin a newer \`version\` input on jdx/mise-action, or upgrade mise`);
 };
-export { checkMise as t };
+export { checkMise };
