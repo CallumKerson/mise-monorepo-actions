@@ -45,7 +45,7 @@ jobs:
         with:
           fetch-depth: 0  # the merge base must be in the clone
           persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           install: false
       - id: plan
@@ -62,7 +62,7 @@ jobs:
         with:
           fetch-depth: 0  # hk diffs from the merge base
           persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       # hk's dist step always runs, so this fails when dist/ isn't a fresh build
       - name: Check the changed files
         env:
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           install_args: node pnpm
       - name: ${{ matrix.tasks }}
@@ -105,7 +105,7 @@ jobs:
           persist-credentials: false
       # Linting doesn't depend on the mise version, so the root skips
       - if: matrix.project != '.'
-        uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+        uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           version: ${{ env.MINIMUM_MISE }}
           install_args: node pnpm
