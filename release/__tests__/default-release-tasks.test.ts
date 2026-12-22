@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises'
 vi.setConfig({ testTimeout: 30_000 })
 
 const exec = promisify(execFile)
-const script = path.resolve(import.meta.dirname, '../tasks/release.py')
+const script = path.resolve(import.meta.dirname, '../tasks/release.sh')
 const config = ['next-version', 'prepare-release']
   .map((task) =>
     [
@@ -191,6 +191,64 @@ describe('default release tasks', () => {
       )
     }
   )
+
+  it('changes only the version of the package itself', async () => {
+    expect.hasAssertions()
+
+    const manifest = (version: string): string =>
+      `[project]\nname = "My_Web"\nversion = "${version}" # released\n\n[tool.other]\nversion = "1.0.0"\n`
+    const lock = (version: string): string =>
+      `version = 1\n\n[[package]]\nname = "dep"\nversion = "1.0.0"\n\n[[package]]\nname = "my-web"\nversion = "${version}"\nsource = { virtual = "web" }\n`
+    const repo = await createMonorepo({
+      'uv.lock': lock('1.0.0'),
+      'web/mise.toml': config,
+      'web/pyproject.toml': manifest('1.0.0')
+    })
+    await repo.commit({ 'web/a.txt': 'fix' }, 'fix: repair a page')
+    await runTask(repo, 'web')('prepare-release', {
+      RELEASE_TAG: 'web-v1.0.1',
+      RELEASE_VERSION: '1.0.1'
+    })
+
+    await expect(
+      readFile(path.join(repo.dir, 'web/pyproject.toml'), 'utf8')
+    ).resolves.toBe(manifest('1.0.1'))
+    await expect(
+      readFile(path.join(repo.dir, 'uv.lock'), 'utf8')
+    ).resolves.toBe(lock('1.0.1'))
+  })
+
+  it.each([
+    {
+      files: {
+        'Cargo.lock': '',
+        'web/Cargo.toml': '[package]\nname = "web"\nversion.workspace = true\n'
+      },
+      name: 'a version the manifest inherits',
+      reason: 'no static version'
+    },
+    {
+      files: {
+        'Cargo.lock':
+          '[[package]]\nname = "web"\nversion = "1.0.0"\n\n[[package]]\nname = "web"\nversion = "2.0.0"\n',
+        'web/Cargo.toml': '[package]\nname = "web"\nversion = "1.0.0"\n'
+      },
+      name: 'a lockfile with two packages of that name',
+      reason: 'expected one web entry'
+    }
+  ])('fails on $name', async ({ files, reason }) => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({ ...files, 'web/mise.toml': config })
+    await repo.commit({ 'web/a.txt': 'fix' }, 'fix: repair a page')
+
+    await expect(
+      runTask(repo, 'web')('prepare-release', {
+        RELEASE_TAG: 'web-v1.0.1',
+        RELEASE_VERSION: '1.0.1'
+      })
+    ).rejects.toThrow(reason)
+  })
 
   it('accepts extra repository paths and a package-local cliff config', async () => {
     expect.hasAssertions()

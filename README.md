@@ -338,7 +338,7 @@ changes produces empty output.
 
 In the root mise config, add the following templates. These use mise's
 experimental task templates and fetch the script and its config from the
-same release. Replace `release-v0.1.0` in both URLs with the released tag you
+same release. Replace `release-v0.3.0` in both URLs with the released tag you
 want to use.
 
 ```toml
@@ -346,12 +346,12 @@ want to use.
 experimental = true
 
 [task_templates.release-next-version]
-file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.py?ref=release-v0.1.0"
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.3.0"
 tools = { git-cliff = "2.14.2" }
 env = { RELEASE_TASK = "next-version" }
 
 [task_templates.release-prepare]
-file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.py?ref=release-v0.1.0"
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.3.0"
 tools = { git-cliff = "2.14.2" }
 env = { RELEASE_TASK = "prepare-release" }
 ```
@@ -364,12 +364,12 @@ next-version = { extends = "release-next-version" }
 prepare-release = { extends = "release-prepare" }
 ```
 
-Both tasks need Python 3.11 or later on `PATH`. Use the default space-delimited
-`paths-format`, or set `paths-format: json` in plan and propose when a path
-contains whitespace. Set `RELEASE_EXTRA_PATHS` in the package config to a
-space-delimited list or JSON array of extra paths relative to the repository
-root. Set `RELEASE_CLIFF_CONFIG` to your own config file, relative to the
-package folder or absolute.
+Both tasks need Bash and jq on `PATH`, which macOS and GitHub's runners have.
+Use the default space-delimited `paths-format`, or set `paths-format: json` in
+plan and propose when a path contains whitespace. Set `RELEASE_EXTRA_PATHS` in
+the package config to a space-delimited list or JSON array of extra paths
+relative to the repository root. Set `RELEASE_CLIFF_CONFIG` to your own config
+file, relative to the package folder or absolute.
 
 `prepare-release` renders the release twice with git-cliff: once with
 `RELEASE_OUTPUT=changelog`, which it prepends to `CHANGELOG.md`, and once
@@ -389,19 +389,19 @@ there. For inherited versions, dynamically computed versions or other
 lockfile formats that need editing, supply your own `prepare-release` task.
 
 To use the same scripts without remote tasks or task templates, copy
-`release/tasks/release.py` and `release/tasks/cliff.toml` from the release
-into `.release-tasks/` at your monorepo root. Install git-cliff 2.14.2 and
-Python 3.11 or newer on the task's `PATH`, then paste this into each package's
+`release/tasks/release.sh` and `release/tasks/cliff.toml` from the release
+into `.release-tasks/` at your monorepo root. Install git-cliff 2.14.2 and jq
+on the task's `PATH`, then paste this into each package's
 mise config:
 
 ```toml
 [tasks.next-version]
 env = { RELEASE_TASK = "next-version" }
-run = 'python3 "$(git rev-parse --show-toplevel)/.release-tasks/release.py"'
+run = 'bash "$(git rev-parse --show-toplevel)/.release-tasks/release.sh"'
 
 [tasks.prepare-release]
 env = { RELEASE_TASK = "prepare-release" }
-run = 'python3 "$(git rev-parse --show-toplevel)/.release-tasks/release.py"'
+run = 'bash "$(git rev-parse --show-toplevel)/.release-tasks/release.sh"'
 ```
 
 ### Releasing this repository
