@@ -234,7 +234,16 @@ describe('default release tasks', () => {
         'web/Cargo.toml': '[package]\nname = "web"\nversion = "1.0.0"\n'
       },
       name: 'a lockfile with two packages of that name',
-      reason: 'expected one web entry'
+      reason: 'expected one package web'
+    },
+    {
+      files: {
+        'Cargo.lock':
+          '[[package]]\nname = "web"\nversion = "0.3.0"\nsource = "registry"\n',
+        'web/Cargo.toml': '[package]\nname = "web"\nversion = "1.0.0"\n'
+      },
+      name: "a lockfile with only another project's package of that name",
+      reason: 'expected one package web'
     }
   ])('fails on $name', async ({ files, reason }) => {
     expect.hasAssertions()
@@ -248,7 +257,49 @@ describe('default release tasks', () => {
         RELEASE_VERSION: '1.0.1'
       })
     ).rejects.toThrow(reason)
+    // A failure leaves the manifest as it was
+    await expect(
+      readFile(path.join(repo.dir, 'web/Cargo.toml'), 'utf8')
+    ).resolves.toBe(files['web/Cargo.toml'])
   })
+
+  it.each(['initial_tag = "v1.0.0"', "  initial_tag = 'v1.0.0'"])(
+    'strips the tag prefix from a first version set by %s',
+    async (setting) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'web/custom.toml': `[bump]\n${setting}\n`,
+        'web/mise.toml': config
+      })
+      await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
+
+      await expect(
+        runTask(repo, 'web')('next-version', {
+          RELEASE_CLIFF_CONFIG: 'custom.toml',
+          RELEASE_TAG_PATTERN: '^v[0-9]'
+        })
+      ).resolves.toBe('1.0.0')
+    }
+  )
+
+  it.each([
+    { input: 'RELEASE_PATHS', value: '' },
+    { input: 'RELEASE_EXTRA_PATHS', value: '../docs' },
+    { input: 'RELEASE_PATHS', value: '["web"' }
+  ])(
+    'fails instead of releasing nothing with $input "$value"',
+    async ({ input, value }) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'web/mise.toml': config })
+      await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
+
+      await expect(
+        runTask(repo, 'web')('next-version', { [input]: value })
+      ).rejects.toThrow('task failed')
+    }
+  )
 
   it('accepts extra repository paths and a package-local cliff config', async () => {
     expect.hasAssertions()

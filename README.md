@@ -364,7 +364,8 @@ next-version = { extends = "release-next-version" }
 prepare-release = { extends = "release-prepare" }
 ```
 
-Both tasks need Bash and jq on `PATH`, which macOS and GitHub's runners have.
+Both tasks need Bash and jq on `PATH`, which GitHub's runners and recent macOS
+versions have.
 Use the default space-delimited `paths-format`, or set `paths-format: json` in
 plan and propose when a path contains whitespace. Set `RELEASE_EXTRA_PATHS` in
 the package config to a space-delimited list or JSON array of extra paths
@@ -385,8 +386,9 @@ text for both. It updates the package's static version in
 entry in `uv.lock`, `Cargo.lock` or `package-lock.json`, looking at the
 monorepo root first and the package folder second. pnpm workspace lockfiles
 don't record a version for the importer, so no equivalent edit is needed
-there. For inherited versions, dynamically computed versions or other
-lockfile formats that need editing, supply your own `prepare-release` task.
+there. For inherited versions, dynamically computed versions, a lockfile with two
+packages of the same name, or other lockfile formats that need editing, supply
+your own `prepare-release` task.
 
 To use the same scripts without remote tasks or task templates, copy
 `release/tasks/release.sh` and `release/tasks/cliff.toml` from the release

@@ -10,33 +10,49 @@ fail() {
 
 # Prints a list of paths, a JSON array or separated by spaces, one per line
 list_paths() {
-  case $1 in
-    "["*) jq -r '.[]' <<<"$1" ;;
-    *) tr -s '[:space:]' '\n' <<<"$1" ;;
-  esac
+  if [[ $1 =~ ^[[:space:]]*\[ ]]; then
+    jq -r '.[]' <<<"$1"
+  else
+    tr -s '[:space:]' '\n' <<<"$1"
+  fi
 }
 
-# Prints file $1 with the version set to $2 in the first `version = "..."` line
-# after the line $3, before the next table. Fails when there isn't one.
-set_toml_version() {
-  awk -v version="$2" -v start="$3" '
-    /^\[/ { inside = 0 }
-    $0 == start { inside = 1 }
-    inside && !done && /^version *= *"/ {
-      sub(/"[^"]*"/, "\"" version "\"")
+# Prints the string $3 in the table $2 of the TOML manifest $1
+toml_value() {
+  awk -v table="[$2]" -v key="$3" '
+    /^\[/ { inside = (index($0, table) == 1) }
+    inside && $0 ~ "^[ \t]*" key "[ \t]*=[ \t]*[\"\047]" {
+      split($0, parts, /["\047]/)
+      print parts[2]
+      found = 1
+      exit
+    }
+    END { exit !found }
+  ' "$1" || fail "no static $3 in [$2] in $1"
+}
+
+# Prints the TOML manifest $1 with the version in the table $2 set to $3
+set_manifest_version() {
+  awk -v table="[$2]" -v version="$3" '
+    /^\[/ { inside = (index($0, table) == 1) }
+    inside && !done && /^[ \t]*version[ \t]*=/ {
+      sub(/["\047][^"\047]*["\047]/, "\"" version "\"")
       done = 1
     }
     { print }
-    END { exit !done }
-  ' "$1" || fail "no static version after '$3' in $1"
+  ' "$1"
 }
 
-# Runs a command and replaces file $1 with its output
-rewrite() {
-  local file=$1 contents
-  shift
-  contents=$("$@") || exit 1
-  printf '%s\n' "$contents" >"$file"
+# Prints the lockfile $1 with package $2 moved from version $3 to $4. Fails
+# unless it's the only package of that name, as the edit would be a guess.
+set_lock_version() {
+  awk -v name="name = \"$2\"" -v old="version = \"$3\"" -v new="version = \"$4\"" '
+    /^\[/ { inside = 0 }
+    $0 == name { inside = 1; named++ }
+    inside && $0 == old { $0 = new; changed++ }
+    { print }
+    END { exit !(named == 1 && changed == 1) }
+  ' "$1" || fail "expected one package $2, at $3, in $1"
 }
 
 # Prints the package's lockfile $1, at the monorepo root or in the package
@@ -48,61 +64,68 @@ find_lock() {
   fi
 }
 
-# Prints the name in the TOML manifest $1's table $2
-toml_name() {
-  awk -v table="[$2]" '
-    /^\[/ { inside = ($0 == table) }
-    inside && /^name *= *"/ { split($0, parts, "\""); print parts[2]; exit }
-  ' "$1"
-}
-
+# Sets the version in the package's manifest and lockfile. Both edits are ready
+# before it writes either, so a failure changes nothing.
 write_version() {
-  local version=$1 lock name key
+  local version=$1 manifest table="" lock name old key contents locked=""
   if [ -f pyproject.toml ]; then
-    # uv.lock has the normalised name
-    name=$(toml_name pyproject.toml project | tr '[:upper:]' '[:lower:]' | sed -E 's/[-_.]+/-/g')
-    rewrite pyproject.toml set_toml_version pyproject.toml "$version" "[project]"
-    lock=$(find_lock uv.lock)
+    manifest=pyproject.toml table=project lock=$(find_lock uv.lock)
   elif [ -f Cargo.toml ]; then
-    name=$(toml_name Cargo.toml package)
-    rewrite Cargo.toml set_toml_version Cargo.toml "$version" "[package]"
-    lock=$(find_lock Cargo.lock)
+    manifest=Cargo.toml table=package lock=$(find_lock Cargo.lock)
   elif [ -f package.json ]; then
-    # shellcheck disable=SC2016 # jq's variables
-    rewrite package.json jq --arg version "$version" '.version = $version' package.json
-    lock=$(find_lock package-lock.json)
-    if [ -n "$lock" ]; then
-      key=${package#"$(dirname "$lock")"}
-      # shellcheck disable=SC2016 # jq's variables
-      rewrite "$lock" jq --arg version "$version" --arg key "${key#/}" '
-        if .packages[$key] then .packages[$key].version = $version
-        else error("no entry for \($key)") end
-        | if $key == "" then .version = $version else . end' "$lock"
-    fi
-    return
+    manifest=package.json lock=$(find_lock package-lock.json)
   else
     echo "$version" >VERSION
     return
   fi
+
+  if [ -n "$table" ]; then
+    name=$(toml_value $manifest $table name)
+    old=$(toml_value $manifest $table version)
+    contents=$(set_manifest_version $manifest $table "$version")
+    if [ $manifest = pyproject.toml ]; then
+      # uv.lock has the normalised name
+      name=$(tr '[:upper:]' '[:lower:]' <<<"$name" | sed -E 's/[-_.]+/-/g')
+    fi
+    if [ -n "$lock" ]; then
+      locked=$(set_lock_version "$lock" "$name" "$old" "$version")
+    fi
+  else
+    # shellcheck disable=SC2016 # jq's variables
+    contents=$(jq --arg version "$version" '.version = $version' $manifest)
+    if [ -n "$lock" ]; then
+      key=${package#"$(dirname "$lock")"}
+      # shellcheck disable=SC2016 # jq's variables
+      locked=$(jq --arg version "$version" --arg key "${key#/}" '
+        if .packages[$key] then .packages[$key].version = $version
+        elif $key == "" and .packages == null then .
+        else error("no entry for \($key)") end
+        | if $key == "" then .version = $version else . end' "$lock")
+    fi
+  fi
+
+  printf '%s\n' "$contents" >$manifest
   if [ -n "$lock" ]; then
-    # Another package with the same name would make the edit a guess
-    [ "$(grep -cxF "name = \"$name\"" "$lock")" = 1 ] || fail "expected one $name entry in $lock"
-    rewrite "$lock" set_toml_version "$lock" "$version" "name = \"$name\""
+    printf '%s\n' "$locked" >"$lock"
   fi
 }
 
 next_version() {
-  local context tag
+  local context releasable released tag
   context=$("${cliff[@]}" --context)
+  releasable=$(jq 'any(.[]; .commits != [])' <<<"$context")
+  released=$(jq 'any(.[]; .previous)' <<<"$context")
   # git-cliff returns the existing tag when no commits are releasable
-  jq -e 'any(.[]; .commits != [])' <<<"$context" >/dev/null || return 0
-  if ! jq -e 'any(.[]; .previous)' <<<"$context" >/dev/null; then
-    # git-cliff rejects a first version without the tag prefix, so read it here
-    tag=$(sed -nE 's/^initial_tag *= *"([^"]*)".*/\1/p' "$config")
-    echo "${tag:-0.1.0}"
+  if [ "$releasable" = false ]; then
     return
   fi
-  tag=$("${cliff[@]}" --bumped-version)
+  if [ "$released" = true ]; then
+    tag=$("${cliff[@]}" --bumped-version)
+  else
+    # git-cliff rejects a first version without the tag prefix, so read it here
+    tag=$(sed -nE "s/^[[:space:]]*initial_tag[[:space:]]*=[[:space:]]*[\"']([^\"']*)[\"'].*/\1/p" "$config")
+    tag=${tag:-0.1.0}
+  fi
   # The pattern ends with the version's first digit
   if [[ $tag =~ $RELEASE_TAG_PATTERN ]]; then
     tag=${tag:$((${#BASH_REMATCH[0]} - 1))}
@@ -121,6 +144,8 @@ render() {
 
 prepare_release() {
   local entry notes heading="# Changelog" previous=""
+  [[ $RELEASE_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]] ||
+    fail "invalid version $RELEASE_VERSION"
   entry=$(render changelog)
   notes=$(render notes)
   cd "$package"
@@ -144,6 +169,7 @@ case ${RELEASE_CLIFF_CONFIG:-} in
   *) config=$package/$RELEASE_CLIFF_CONFIG ;;
 esac
 
+command -v jq >/dev/null || fail "jq is not on PATH"
 cliff=(git-cliff --config "$config" --unreleased --tag-pattern "$RELEASE_TAG_PATTERN")
 paths=$(list_paths "$RELEASE_PATHS" && list_paths "${RELEASE_EXTRA_PATHS:-}")
 [ -n "$paths" ] || fail "RELEASE_PATHS is empty"
@@ -151,6 +177,9 @@ paths=$(list_paths "$RELEASE_PATHS" && list_paths "${RELEASE_EXTRA_PATHS:-}")
 if ! grep -qx '\.' <<<"$paths"; then
   while read -r path; do
     [ -n "$path" ] || continue
+    case /$path/ in
+      //* | */../*) fail "release path $path must be relative to $root" ;;
+    esac
     # git-cliff reads paths as globs
     # shellcheck disable=SC2001 # too complex for a parameter expansion
     path=$(sed 's/[][*?{}]/[&]/g' <<<"$path")
