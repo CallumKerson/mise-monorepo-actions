@@ -5,5 +5,15 @@
   ],
   "gitIgnoredAuthors": [
     "337474389+callumkerson-release[bot]@users.noreply.github.com"
+  ],
+  "packageRules": [
+    {
+      "allowedVersions": "<25",
+      "description": "GitHub runs the actions on Node 24 (`using: node24`), so build, type check and test against it. Raise this with the runtime in every action.yml",
+      "matchDepNames": [
+        "node",
+        "@types/node"
+      ]
+    }
   ]
 }
