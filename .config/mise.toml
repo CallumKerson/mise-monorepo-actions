@@ -25,7 +25,7 @@ root = "shared"
 arbitre = "3.1.0"
 hk = "2.18.0"
 jq = "1.8.2"
-node = "24.24.0"
+node = "26.15.0"
 "npm:oxlint" = "1.98.0"
 # oxlint runs tsgolint for its type-aware rules
 "npm:oxlint-tsgolint" = "7.1.2000"

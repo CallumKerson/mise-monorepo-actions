@@ -7,7 +7,7 @@
   },
   "description": "GitHub Actions for monorepos that use mise tasks",
   "devDependencies": {
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "tsdown": "0.23.11",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
