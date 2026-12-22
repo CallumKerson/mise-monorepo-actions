@@ -19,8 +19,8 @@ list_paths() {
 
 # Prints the string $3 in the table $2 of the TOML manifest $1
 toml_value() {
-  awk -v table="[$2]" -v key="$3" '
-    /^\[/ { inside = (index($0, table) == 1) }
+  awk -v table="$2" -v key="$3" '
+    /^[ \t]*\[/ { inside = ($0 ~ "^[ \t]*\\[" table "\\]") }
     inside && $0 ~ "^[ \t]*" key "[ \t]*=[ \t]*[\"\047]" {
       split($0, parts, /["\047]/)
       print parts[2]
@@ -33,8 +33,8 @@ toml_value() {
 
 # Prints the TOML manifest $1 with the version in the table $2 set to $3
 set_manifest_version() {
-  awk -v table="[$2]" -v version="$3" '
-    /^\[/ { inside = (index($0, table) == 1) }
+  awk -v table="$2" -v version="$3" '
+    /^[ \t]*\[/ { inside = ($0 ~ "^[ \t]*\\[" table "\\]") }
     inside && !done && /^[ \t]*version[ \t]*=/ {
       sub(/["\047][^"\047]*["\047]/, "\"" version "\"")
       done = 1
@@ -123,7 +123,7 @@ next_version() {
     tag=$("${cliff[@]}" --bumped-version)
   else
     # git-cliff rejects a first version without the tag prefix, so read it here
-    tag=$(sed -nE "s/^[[:space:]]*initial_tag[[:space:]]*=[[:space:]]*[\"']([^\"']*)[\"'].*/\1/p" "$config")
+    tag=$(sed -nE "s/^[^#]*initial_tag[\"']?[[:space:]]*=[[:space:]]*[\"']([^\"']*)[\"'].*/\1/p" "$config")
     tag=${tag:-0.1.0}
   fi
   # The pattern ends with the version's first digit

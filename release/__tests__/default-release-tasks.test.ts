@@ -222,7 +222,8 @@ describe('default release tasks', () => {
     {
       files: {
         'Cargo.lock': '',
-        'web/Cargo.toml': '[package]\nname = "web"\nversion.workspace = true\n'
+        'web/Cargo.toml':
+          '[package]\nname = "web"\nversion.workspace = true\n\n  [package.metadata.deb]\n  version = "7.7.7"\n'
       },
       name: 'a version the manifest inherits',
       reason: 'no static version'
@@ -263,13 +264,17 @@ describe('default release tasks', () => {
     ).resolves.toBe(files['web/Cargo.toml'])
   })
 
-  it.each(['initial_tag = "v1.0.0"', "  initial_tag = 'v1.0.0'"])(
+  it.each([
+    '[bump]\ninitial_tag = "v1.0.0"',
+    "[bump]\n  initial_tag = 'v1.0.0'",
+    'bump.initial_tag = "v1.0.0"'
+  ])(
     'strips the tag prefix from a first version set by %s',
     async (setting) => {
       expect.hasAssertions()
 
       const repo = await createMonorepo({
-        'web/custom.toml': `[bump]\n${setting}\n`,
+        'web/custom.toml': `${setting}\n`,
         'web/mise.toml': config
       })
       await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
