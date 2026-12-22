@@ -35,7 +35,7 @@ rumdl = "0.3.2"
 # arbitre runs shellcheck over workflow run: scripts
 shellcheck = "0.12.0"
 tombi = "1.12.0"
-typos = "1.52.1"
+typos = "1.53.0"
 
 [settings]
 # [deps] and the monorepo project graph are experimental
