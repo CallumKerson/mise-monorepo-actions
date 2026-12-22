@@ -28,7 +28,7 @@ jq = "1.8.2"
 node = "24.24.0"
 "npm:oxlint" = "1.97.0"
 # oxlint runs tsgolint for its type-aware rules
-"npm:oxlint-tsgolint" = "7.0.2009"
+"npm:oxlint-tsgolint" = "7.1.2000"
 oxfmt = "0.82.0"
 pnpm = "12.29.0"
 rumdl = "0.3.2"
