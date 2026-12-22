@@ -4,7 +4,7 @@ monorepo_root = true
 # One root mise.lock for every project
 lockfile = true
 config_roots = ["affected", "release", "shared"]
-affected_ignore = ["/*.md", "docs/**", "LICENSE"]
+affected_ignore = ["/*.md", ".github/renovate.json", "docs/**", "LICENSE"]
 
 # The actions' packages. Each holds its actions' own source next to their
 # action.yml files; both depend on the shared code in shared/, so a change there
