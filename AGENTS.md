@@ -27,10 +27,12 @@ builds each package into its own `dist/`, with a named entry per action
 points at its entry. hk's `dist` step rebuilds and stages both on every
 commit, and its check fails when either isn't a fresh build, so don't edit
 them by hand. `mise run build` rebuilds them. Renovate can't run the build, so
-`.github/workflows/renovate-dist.yaml` does it on `renovate/*` pull requests and
+`.github/workflows/rebuild-dist.yaml` does it on `renovate/*` pull requests and
 pushes the result as the release GitHub App. `gitIgnoredAuthors` in
 `.github/renovate.json` holds that app's commit email, so Renovate keeps updating
-the branch.
+the branch. Pull requests that each pass CI can still leave `main` stale when
+they merge one after the other, so on `main` the workflow opens a
+`fix(deps): rebuild dist` pull request that merges itself.
 
 Run `mise run test:affected` for a local PR check against `origin/main`.
 The CI environment adds a dependency from shared code to the root so
