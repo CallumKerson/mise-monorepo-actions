@@ -29,7 +29,7 @@ node = "24.24.0"
 "npm:oxlint" = "1.98.0"
 # oxlint runs tsgolint for its type-aware rules
 "npm:oxlint-tsgolint" = "7.1.2000"
-oxfmt = "0.82.0"
+oxfmt = "0.83.0"
 pnpm = "12.30.1"
 rumdl = "v0.4.2"
 # arbitre runs shellcheck over workflow run: scripts
