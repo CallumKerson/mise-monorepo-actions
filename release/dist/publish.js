@@ -1,4 +1,4 @@
-import { O as connect, _ as publishRelease, g as findRelease, i as setOutput, n as info, r as setFailed, t as getInput } from "./core-75dc522b.js";
+import { connect, findRelease, getInput, info, publishRelease, setFailed, setOutput } from "./core-7567d21e.js";
 // release/publish/main.ts
 /**
 * The release/publish action: publishes the draft release for one tag

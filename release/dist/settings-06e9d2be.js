@@ -1,4 +1,4 @@
-import { C as releaseTag, E as capture, b as formatPaths, t as getInput, w as releaseTagPattern, x as parsePathsFormat } from "./core-75dc522b.js";
+import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern } from "./core-7567d21e.js";
 import path from "node:path";
 // release/release-tasks.ts
 /**
@@ -48,4 +48,4 @@ const readReleaseInputs = () => ({
 	prepareReleaseTask: getInput("prepare-release-task", { required: true }),
 	token: getInput("token", { required: true })
 });
-export { runReleaseTask as n, readReleaseInputs as t };
+export { readReleaseInputs, runReleaseTask };
