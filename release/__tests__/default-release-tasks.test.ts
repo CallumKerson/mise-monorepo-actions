@@ -11,7 +11,7 @@ import { readFile } from 'node:fs/promises'
 vi.setConfig({ testTimeout: 30_000 })
 
 const exec = promisify(execFile)
-const script = path.resolve(import.meta.dirname, '../tasks/release.py')
+const script = path.resolve(import.meta.dirname, '../tasks/release.sh')
 const config = ['next-version', 'prepare-release']
   .map((task) =>
     [
@@ -189,6 +189,120 @@ describe('default release tasks', () => {
       ).resolves.toBe(
         `# Changelog\n\n## web-v1.0.1\n\n${notes}\n\n## web-v1.0.0\n\nOld notes\n`
       )
+    }
+  )
+
+  it('changes only the version of the package itself', async () => {
+    expect.hasAssertions()
+
+    const manifest = (version: string): string =>
+      `[project]\nname = "My_Web"\nversion = "${version}" # released\n\n[tool.other]\nversion = "1.0.0"\n`
+    const lock = (version: string): string =>
+      `version = 1\n\n[[package]]\nname = "dep"\nversion = "1.0.0"\n\n[[package]]\nname = "my-web"\nversion = "${version}"\nsource = { virtual = "web" }\n`
+    const repo = await createMonorepo({
+      'uv.lock': lock('1.0.0'),
+      'web/mise.toml': config,
+      'web/pyproject.toml': manifest('1.0.0')
+    })
+    await repo.commit({ 'web/a.txt': 'fix' }, 'fix: repair a page')
+    await runTask(repo, 'web')('prepare-release', {
+      RELEASE_TAG: 'web-v1.0.1',
+      RELEASE_VERSION: '1.0.1'
+    })
+
+    await expect(
+      readFile(path.join(repo.dir, 'web/pyproject.toml'), 'utf8')
+    ).resolves.toBe(manifest('1.0.1'))
+    await expect(
+      readFile(path.join(repo.dir, 'uv.lock'), 'utf8')
+    ).resolves.toBe(lock('1.0.1'))
+  })
+
+  it.each([
+    {
+      files: {
+        'Cargo.lock': '',
+        'web/Cargo.toml':
+          '[package]\nname = "web"\nversion.workspace = true\n\n  [package.metadata.deb]\n  version = "7.7.7"\n'
+      },
+      name: 'a version the manifest inherits',
+      reason: 'no static version'
+    },
+    {
+      files: {
+        'Cargo.lock':
+          '[[package]]\nname = "web"\nversion = "1.0.0"\n\n[[package]]\nname = "web"\nversion = "2.0.0"\n',
+        'web/Cargo.toml': '[package]\nname = "web"\nversion = "1.0.0"\n'
+      },
+      name: 'a lockfile with two packages of that name',
+      reason: 'expected one package web'
+    },
+    {
+      files: {
+        'Cargo.lock':
+          '[[package]]\nname = "web"\nversion = "0.3.0"\nsource = "registry"\n',
+        'web/Cargo.toml': '[package]\nname = "web"\nversion = "1.0.0"\n'
+      },
+      name: "a lockfile with only another project's package of that name",
+      reason: 'expected one package web'
+    }
+  ])('fails on $name', async ({ files, reason }) => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({ ...files, 'web/mise.toml': config })
+    await repo.commit({ 'web/a.txt': 'fix' }, 'fix: repair a page')
+
+    await expect(
+      runTask(repo, 'web')('prepare-release', {
+        RELEASE_TAG: 'web-v1.0.1',
+        RELEASE_VERSION: '1.0.1'
+      })
+    ).rejects.toThrow(reason)
+    // A failure leaves the manifest as it was
+    await expect(
+      readFile(path.join(repo.dir, 'web/Cargo.toml'), 'utf8')
+    ).resolves.toBe(files['web/Cargo.toml'])
+  })
+
+  it.each([
+    '[bump]\ninitial_tag = "v1.0.0"',
+    "[bump]\n  initial_tag = 'v1.0.0'",
+    'bump.initial_tag = "v1.0.0"'
+  ])(
+    'strips the tag prefix from a first version set by %s',
+    async (setting) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({
+        'web/custom.toml': `${setting}\n`,
+        'web/mise.toml': config
+      })
+      await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
+
+      await expect(
+        runTask(repo, 'web')('next-version', {
+          RELEASE_CLIFF_CONFIG: 'custom.toml',
+          RELEASE_TAG_PATTERN: '^v[0-9]'
+        })
+      ).resolves.toBe('1.0.0')
+    }
+  )
+
+  it.each([
+    { input: 'RELEASE_PATHS', value: '' },
+    { input: 'RELEASE_EXTRA_PATHS', value: '../docs' },
+    { input: 'RELEASE_PATHS', value: '["web"' }
+  ])(
+    'fails instead of releasing nothing with $input "$value"',
+    async ({ input, value }) => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'web/mise.toml': config })
+      await repo.commit({ 'web/a.txt': 'a' }, 'feat: add a page')
+
+      await expect(
+        runTask(repo, 'web')('next-version', { [input]: value })
+      ).rejects.toThrow('task failed')
     }
   )
 
