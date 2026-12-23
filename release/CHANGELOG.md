@@ -1,5 +1,18 @@
 # Changelog
 
+## release-v0.3.0
+
+### Dependencies
+
+- pin dependencies (#121)
+- update dependency typescript to v7.1.2 (#131)
+- lock file maintenance (#134)
+- update dependency tsdown to v0.23.11 (#122)
+
+### Features
+
+- write the default release tasks in Bash (#141) (breaking)
+
 ## release-v0.2.1
 
 ### Fixes
