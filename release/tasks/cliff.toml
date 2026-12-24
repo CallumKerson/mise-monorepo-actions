@@ -6,9 +6,9 @@
 body = """
 {% if get_env(name="RELEASE_OUTPUT", default="changelog") == "changelog" %}## {{ version }}
 {% endif %}{% for group, entries in commits | group_by(attribute="group") %}
-### {{ group }}
+### {{ group | striptags | trim }}
 {% for commit in entries %}
-- {{ commit.message | split(pat="\n") | first | trim }}{% if commit.breaking %} (breaking){% endif %}
+- {{ commit.message | split(pat="\n") | first | trim }}
 {%- endfor %}
 {% endfor %}
 """
@@ -19,12 +19,17 @@ conventional_commits = true
 filter_unconventional = true
 filter_commits = true
 protect_breaking_commits = true
+# The first match wins, so breaking changes and dependency updates come before
+# the types they would otherwise match. The numbered comments order the
+# sections, which git-cliff sorts by name, and the template strips them. A
+# commit that matches nothing isn't released.
 commit_parsers = [
-  { message = "^feat", group = "Features" },
-  { message = "^fix", group = "Fixes" },
-  { message = "^perf", group = "Performance" },
-  { message = '^(build|chore)\(deps\)', group = "Dependencies" },
-  { field = "breaking", pattern = "true", group = "Breaking changes" },
+  { field = "breaking", pattern = "true", group = "<!-- 0 -->Breaking changes" },
+  { message = '^fix\(deps\)', group = "<!-- 5 -->Dependencies" },
+  { message = "^feat", group = "<!-- 1 -->Features" },
+  { message = "^fix", group = "<!-- 2 -->Fixes" },
+  { message = "^perf", group = "<!-- 3 -->Performance" },
+  { message = "^revert", group = "<!-- 4 -->Reverts" },
 ]
 
 [bump]

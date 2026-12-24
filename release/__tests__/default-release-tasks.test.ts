@@ -94,6 +94,62 @@ describe('default release tasks', () => {
     )
   })
 
+  it('orders sections by importance and leaves out what does not ship', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({ 'web/mise.toml': config })
+    const messages = [
+      'fix(deps): update a runtime dependency',
+      'build(deps): update a build tool',
+      'chore(deps): update a development dependency',
+      'revert: add a form',
+      'perf: speed up a page',
+      'docs: explain setup',
+      'fix: repair a link',
+      'feat: add a page',
+      'refactor!: drop old settings',
+      'feat!: remove old API'
+    ]
+    for (const [index, message] of messages.entries()) {
+      // oxlint-disable-next-line no-await-in-loop -- commits go in order
+      await repo.commit({ 'web/a.txt': `${index}` }, message)
+    }
+
+    const notes = await runTask(repo, 'web')('prepare-release', {
+      RELEASE_TAG: 'web-v0.1.0',
+      RELEASE_VERSION: '0.1.0'
+    })
+
+    expect(notes).toBe(
+      [
+        '### Breaking changes',
+        '',
+        '- drop old settings',
+        '- remove old API',
+        '',
+        '### Features',
+        '',
+        '- add a page',
+        '',
+        '### Fixes',
+        '',
+        '- repair a link',
+        '',
+        '### Performance',
+        '',
+        '- speed up a page',
+        '',
+        '### Reverts',
+        '',
+        '- add a form',
+        '',
+        '### Dependencies',
+        '',
+        '- update a runtime dependency'
+      ].join('\n')
+    )
+  })
+
   it('skips non-release commits and limits library changes to dependants', async () => {
     expect.hasAssertions()
 
@@ -125,11 +181,15 @@ describe('default release tasks', () => {
     { message: 'feat!: remove old API', next: '0.5.0', version: '0.4.3' },
     { message: 'fix!: drop old links', next: '0.5.0', version: '0.4.3' },
     { message: 'perf: speed up a page', next: '0.4.4', version: '0.4.3' },
+    { message: 'revert: add a page', next: '0.4.4', version: '0.4.3' },
+    { message: 'fix(deps): update a library', next: '0.4.4', version: '0.4.3' },
+    { message: 'build(deps): update a tool', next: '', version: '0.4.3' },
+    { message: 'chore(deps): update a tool', next: '', version: '0.4.3' },
     { message: 'feat: add a page', next: '1.3.0', version: '1.2.3' },
     { message: 'fix: repair a link', next: '1.2.4', version: '1.2.3' },
     { message: 'feat!: remove old API', next: '2.0.0', version: '1.2.3' }
   ])(
-    'proposes $next after $version for "$message"',
+    'proposes "$next" after $version for "$message"',
     async ({ message, next, version }) => {
       expect.hasAssertions()
 
