@@ -327,14 +327,28 @@ Its outputs are the `version`, the `pull-request-number` and
 
 The default tasks use conventional commits and Git tags to propose a version.
 They look at the package, its dependencies and any extra paths passed to
-git-cliff. The shipped config releases features, fixes, performance changes,
-breaking changes and dependency updates scoped as `build(deps)` or
-`chore(deps)`. The first release is `0.1.0`. After that, on a `0.x`
-version, breaking changes and features bump the minor version, and fixes
-and other releasable changes bump the patch version. From `1.0.0`, breaking
-changes bump the major version, features the minor version, and fixes and
-other releasable changes the patch version. A package with no releasable
-changes produces empty output.
+git-cliff. The first release is `0.1.0`. After that, on a `0.x` version,
+breaking changes and features bump the minor version, and other releasable
+changes bump the patch version. From `1.0.0`, breaking changes bump the major
+version, features the minor version, and other releasable changes the patch
+version. A package with no releasable changes produces empty output.
+
+The shipped config releases these commits, and lists them in the changelog and
+release notes in this order:
+
+1. **Breaking changes**: any type marked as breaking, such as `feat!`
+1. **Features**: `feat`
+1. **Fixes**: `fix`
+1. **Performance**: `perf`
+1. **Reverts**: `revert`
+1. **Dependencies**: `fix(deps)`
+
+Other types, including `build(deps)` and `chore(deps)`, don't cause a release
+or appear in one. Use `fix(deps)` for updates to dependencies your package
+ships. Renovate's `config:recommended` preset already does this for production
+dependencies. For any others, add a `packageRules` entry that sets
+`semanticCommitType` to `fix`. Reverts need the `revert:` type: git's
+default `Revert "..."` message isn't a conventional commit, so it's left out.
 
 In the root mise config, add the following templates. These use mise's
 experimental task templates and fetch the script and its config from the
