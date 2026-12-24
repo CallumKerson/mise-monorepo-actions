@@ -4,10 +4,11 @@
  */
 import { action, logged, setUpAction } from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
+import { readFile, readdir } from 'node:fs/promises'
+import { capture } from '../../shared/exec.js'
 import { createGitHub } from '../__fixtures__/github.js'
 import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
 import path from 'node:path'
-import { readFile } from 'node:fs/promises'
 import { run } from '../plan/main.js'
 
 vi.mock(
@@ -68,6 +69,17 @@ const recorded = async (dir: string): Promise<Record<string, string>> =>
       .map((line) => line.split(/[=](?<value>.*)/u, 2) as [string, string])
   )
 
+/** A package with a deps provider that runs before its tasks */
+const depsProject = `${releaseTasks('1.2.0')}\n[deps.codegen]\nauto = true\nsources = ["mise.toml"]\noutputs = ["generated"]\nrun = "touch generated"\n`
+
+/** Whether this mise has the `deps.auto` setting, new in 2026.12.16 */
+const hasDepsAuto = await capture('mise', ['settings', 'get', 'deps.auto'], {
+  cwd: import.meta.dirname
+}).then(
+  () => true,
+  () => false
+)
+
 describe('release/plan', () => {
   it('needs no GitHub access when there are no packages', async () => {
     expect.hasAssertions()
@@ -94,6 +106,64 @@ describe('release/plan', () => {
     expect(action().failure).toBeUndefined()
     expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
   })
+
+  it('runs without the project tools when auto-install is off', async () => {
+    expect.hasAssertions()
+
+    // No such version, so installing the project's tools would fail
+    await createMonorepo({
+      'apps/web/mise.toml': `${releaseTasks('1.2.0')}\n[tools]\njq = "0.0.0"\n`
+    })
+    await createGitHub()
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeDefined()
+
+    await setUpAction('release/plan', { token: 'test-token' })
+    vi.stubEnv('MISE_TASK_RUN_AUTO_INSTALL', 'false')
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+  })
+
+  it('runs automatic deps providers by default', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({ 'apps/web/mise.toml': depsProject })
+    await createGitHub()
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    await expect(readdir(path.join(repo.dir, 'apps/web'))).resolves.toContain(
+      'generated'
+    )
+  })
+
+  it.skipIf(!hasDepsAuto)(
+    'skips automatic deps providers when MISE_DEPS_AUTO is false',
+    async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo({ 'apps/web/mise.toml': depsProject })
+      await createGitHub()
+      await setUpAction('release/plan', { token: 'test-token' })
+      vi.stubEnv('MISE_DEPS_AUTO', 'false')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+      await expect(
+        readdir(path.join(repo.dir, 'apps/web'))
+      ).resolves.not.toContain('generated')
+    }
+  )
 
   it('leaves out a package whose next-version prints nothing', async () => {
     expect.hasAssertions()

@@ -42,6 +42,11 @@ puts the version into a pull request title such as
 `chore(release): core v1.2.3`. See [#42][version-validation] for the remaining
 validation work. The writing task's stdout becomes the pull request body.
 
+Both tasks run with plain `mise run`, so your mise settings decide whether the
+package's tools are installed and its `auto = true` deps providers run first.
+To skip them, see [Skipping project tools and
+dependencies](../README.md#skipping-project-tools-and-dependencies).
+
 Keep `next-version` read-only. Propose checks that the checkout is clean
 before both tasks and that its commit matches the default branch head before
 preparing the release. Only `prepare-release` should edit files. The signed
