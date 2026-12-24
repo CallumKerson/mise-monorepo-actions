@@ -107,6 +107,46 @@ describe('release/plan', () => {
     expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
   })
 
+  it.each(['1.2.3-rc.1+build.5', '2026.12', '2026.01.05', '2026.12.24.1', '5'])(
+    'accepts %s as a version',
+    async (version) => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks(version) })
+      await createGitHub()
+      await setUpAction('release/plan', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(releases()).toStrictEqual([{ package: 'web', version }])
+    }
+  )
+
+  it.each([
+    { printed: 'v1.2.3', problem: 'must not start with a v' },
+    { printed: 'Bumping && echo 1.2.3', problem: 'must be one line' },
+    { printed: 'unknown', problem: 'must start with a digit' },
+    { printed: '1.2.3.lock', problem: 'must make a valid Git tag' },
+    { printed: '1..2', problem: 'must make a valid Git tag' },
+    { printed: '1.2~3', problem: 'must make a valid Git tag' },
+    { printed: '1.2.', problem: 'must make a valid Git tag' }
+  ])(
+    'fails when next-version prints "$printed"',
+    async ({ printed, problem }) => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks(printed) })
+      await createGitHub()
+      await setUpAction('release/plan', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toContain('web: next-version printed')
+      expect(action().failure).toContain(problem)
+    }
+  )
+
   it('runs without the project tools when auto-install is off', async () => {
     expect.hasAssertions()
 

@@ -252,6 +252,35 @@ describe('release/comment', () => {
     ])
   })
 
+  it.each([
+    { previous: '2026.11', version: '2026.12' },
+    { previous: '4.9.1', version: '5' }
+  ])(
+    'comments on the pull requests in $version since $previous',
+    async ({ previous, version }) => {
+      expect.hasAssertions()
+
+      await webMonorepo()
+      const github = await createGitHub()
+      merge(github, ['apps/web/old.ts'], { head: 'feat/old' })
+      release(github, { name: 'web', version: previous })
+      const page = merge(github, ['apps/web/page.ts'], { head: 'feat/page' })
+      release(github, { name: 'web', version })
+      await setUpAction('release/comment', {
+        tag: `web-v${version}`,
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(outputs()).toStrictEqual({
+        commented: [page],
+        pullRequests: [page]
+      })
+    }
+  )
+
   it('reads every page of a release with more than a hundred commits on each path', async () => {
     expect.hasAssertions()
 

@@ -7,7 +7,7 @@ import {
   findPendingRelease
 } from '../release-pull-requests.js'
 import { type Package, readPackages } from '../packages.js'
-import { type ReleaseTaskSettings, runReleaseTask } from '../release-tasks.js'
+import { type ReleaseTaskSettings, readNextVersion } from '../release-tasks.js'
 import { info, setFailed, setOutput } from '@actions/core'
 import { checkMise } from '../../shared/mise.js'
 import { readReleaseInputs } from '../settings.js'
@@ -40,7 +40,7 @@ const planPackage = async (
     )
     return []
   }
-  const version = await runReleaseTask(pkg, settings, { task })
+  const version = await readNextVersion(pkg, settings, task)
   if (version === '') {
     info(`${pkg.name}: nothing to release`)
     return []

@@ -102,6 +102,58 @@ describe('release/reconcile', () => {
     ])
   })
 
+  it.each(['1.2.3-rc.1+build.5', '2026.12', '2026.01.05', '2026.12.24.1', '5'])(
+    'drafts a release of %s',
+    async (version) => {
+      expect.hasAssertions()
+
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
+      const github = await createGitHub()
+      github.addPullRequest(
+        {
+          head: 'release/web',
+          mergeCommitSha: sha('b'),
+          title: `chore(release): web v${version}`
+        },
+        { merged: true }
+      )
+      await setUpAction('release/reconcile', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(github.repository.refs.get(`tags/web-v${version}`)).toBe(sha('b'))
+      expect(releases()).toMatchObject([{ tag: `web-v${version}`, version }])
+    }
+  )
+
+  it.each(['2026.12', '5'])(
+    'drafts a root package release of %s',
+    async (version) => {
+      expect.hasAssertions()
+
+      await createMonorepo({
+        'mise.toml': `monorepo_root = true\n\n[monorepo]\nconfig_roots = []\n\n[monorepo.projects."custom:root"]\nroot = "."\n\n[settings]\nexperimental = true\n\n${releaseTasks}`
+      })
+      const github = await createGitHub()
+      github.addPullRequest(
+        {
+          head: 'release/monorepo',
+          mergeCommitSha: sha('b'),
+          title: `chore(release): v${version}`
+        },
+        { merged: true }
+      )
+      await setUpAction('release/reconcile', { token: 'test-token' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(github.repository.refs.get(`tags/v${version}`)).toBe(sha('b'))
+      expect(releases()).toMatchObject([{ tag: `v${version}`, version }])
+    }
+  )
+
   it('keeps a draft that already exists and still lists it', async () => {
     expect.hasAssertions()
 

@@ -1,4 +1,4 @@
-import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern } from "./core-7567d21e.js";
+import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern, versionProblem } from "./core-57380e14.js";
 import path from "node:path";
 // release/release-tasks.ts
 /**
@@ -37,6 +37,17 @@ const runReleaseTask = async (pkg, settings, { task, version = "" }) => {
 		env: releaseEnvironment(pkg, settings, version)
 	})).trim();
 };
+/**
+* Runs the package's `task` and returns the version it prints, or an empty
+* string when there is nothing to release. Fails when it prints anything
+* else, before that reaches a tag or a pull request.
+*/
+const readNextVersion = async (pkg, settings, task) => {
+	const version = await runReleaseTask(pkg, settings, { task });
+	const problem = version === "" ? null : versionProblem(version);
+	if (problem !== null) throw new Error(`${pkg.name}: ${task} printed ${JSON.stringify(version)}, but a version ${problem}. Print only the version, and send logs to stderr.`);
+	return version;
+};
 // release/settings.ts
 /**
 * The inputs every release action that runs a package's tasks shares
@@ -48,4 +59,4 @@ const readReleaseInputs = () => ({
 	prepareReleaseTask: getInput("prepare-release-task", { required: true }),
 	token: getInput("token", { required: true })
 });
-export { readReleaseInputs, runReleaseTask };
+export { readNextVersion, readReleaseInputs, runReleaseTask };

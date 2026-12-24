@@ -9,16 +9,22 @@ import {
   releaseBranch,
   releaseTitle
 } from './client.js'
-import { type Package, releaseTag } from '../packages.js'
+import { type Package, releaseTag, versionProblem } from '../packages.js'
 import { findRelease } from './releases.js'
 
 /** The version in a release pull request's title. Fails when there is none. */
 const parseReleaseTitle = (pkg: Package, title: string): string => {
   const prefix = releaseTitle(pkg, '')
-  const version = title.startsWith(prefix) ? title.slice(prefix.length) : ''
-  if (!/^\d+\.\d+\.\d+\S*$/u.test(version)) {
+  if (!title.startsWith(prefix)) {
     throw new Error(
       `The release pull request title "${title}" doesn't read "${releaseTitle(pkg, '<version>')}"`
+    )
+  }
+  const version = title.slice(prefix.length)
+  const problem = versionProblem(version)
+  if (problem !== null) {
+    throw new Error(
+      `The release pull request title "${title}" doesn't read "${releaseTitle(pkg, '<version>')}": the version ${problem}`
     )
   }
   return version

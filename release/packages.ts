@@ -89,8 +89,30 @@ const toPackage = (
 const releaseTag = (pkg: Package, version: string): string =>
   pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`
 
-/** A whole root package's tag, `v<version>` */
-const rootTag = /^v\d+\.\d+\.\d+\S*$/u
+/**
+ * What Git allows nowhere in a tag, bar whitespace: control characters, the
+ * characters `~^:?*[\\`, `..`, `@{`, `//`, a path part that starts with a dot
+ * or ends in `.lock`, and a final `/` or `.`
+ */
+const invalidInTag = /[\p{Cc}~^:?*[\\]|\.\.|@\{|\/\/|\/\.|\.lock(?:\/|$)|[/.]$/u
+
+/**
+ * Why `version` can't be a package's version, or null when it can. Its format
+ * is up to the package: this checks only what the release pull request's title
+ * and the tag need.
+ */
+const versionProblem = (version: string): string | null => {
+  if (/\s/u.test(version)) {
+    return 'must be one line with no whitespace'
+  }
+  if (/^v\d/iu.test(version)) {
+    return 'must not start with a v, as the tag and title add it'
+  }
+  if (!/^\d/u.test(version)) {
+    return 'must start with a digit'
+  }
+  return invalidInTag.test(version) ? 'must make a valid Git tag' : null
+}
 
 /** A regular expression that matches the start of a package's tags */
 const releaseTagPattern = (pkg: Package): string =>
@@ -153,15 +175,21 @@ const findTaggedPackage = (
   for (const pkg of packages) {
     const prefix = releaseTag(pkg, '')
     const version = tag.slice(prefix.length)
-    if (tag.startsWith(prefix) && /^\d+\.\d+\.\d+\S*$/u.test(version)) {
+    if (tag.startsWith(prefix) && versionProblem(version) === null) {
       return { pkg, version }
     }
   }
   return null
 }
 
-/** Whether `tag` is a root package's tag, `v<version>` */
-const isRootTag = (tag: string): boolean => rootTag.test(tag)
+/**
+ * Whether `tag` is a root package's tag, `v<version>`, rather than one of a
+ * package with a name such as `v2`
+ */
+const isRootTag = (tag: string): boolean =>
+  tag.startsWith('v') &&
+  versionProblem(tag.slice(1)) === null &&
+  !/-v\d/u.test(tag)
 
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format: string): PathsFormat => {
@@ -202,6 +230,7 @@ export {
   parsePathsFormat,
   readPackages,
   releaseTag,
-  releaseTagPattern
+  releaseTagPattern,
+  versionProblem
 }
 export type { Package, PackageSettings, PathsFormat }
