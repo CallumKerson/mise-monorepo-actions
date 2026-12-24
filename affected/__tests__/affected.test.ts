@@ -708,6 +708,26 @@ describe('affected', () => {
     })
   })
 
+  it('lists a folder that is no project under its affected dependency', async () => {
+    expect.hasAssertions()
+
+    const repo = await createMonorepo({
+      'apps/web/mise.toml': tasks('test'),
+      'mise.toml':
+        'monorepo_root = true\n\n[monorepo]\nconfig_roots = ["apps/web", "tools"]\n\n[monorepo.projects."custom:apps/web"]\nroot = "apps/web"\n\n[settings]\nexperimental = true\n',
+      'tools/mise.toml': `${tasks('test')}depends = ["//apps/web:test"]\n`
+    })
+    await pullRequest(repo)
+    await repo.commit({ 'apps/web/index.ts': 'export {}\n' })
+    await setUpAction('affected')
+
+    await run()
+
+    await expect(summaryText()).resolves.toContain(
+      '| `tools` (no project) |  | `apps/web` |'
+    )
+  })
+
   describe('on a pull request', () => {
     it('selects only the projects its own changes affect', async () => {
       expect.hasAssertions()
@@ -847,6 +867,70 @@ describe('affected', () => {
           '| `libs/util` |  |',
           '',
           '</details>',
+          ''
+        ].join('\n')
+      )
+    })
+
+    it('lists changed files outside a project that affect it in the job summary', async () => {
+      expect.hasAssertions()
+
+      const repo = await createMonorepo(
+        pnpmMonorepo(
+          { 'apps/cli': [], 'apps/web': [] },
+          {
+            'apps/cli/mise.toml': `include = ["../../toolsets/node.toml"]\n\n${tasks('test')}`,
+            'apps/web/mise.toml': tasks('test'),
+            'toolsets/node.toml': '[env]\nLEVEL = "1"\n'
+          }
+        )
+      )
+      const start = await pullRequest(repo)
+      await repo.commit({ 'toolsets/node.toml': '[env]\nLEVEL = "2"\n' })
+      await setUpAction('affected')
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      await expect(summaryText()).resolves.toBe(
+        [
+          '## 1 affected project',
+          '',
+          `Comparing with ${start}, the merge base with origin/main.`,
+          '',
+          '| Project | Changed files |',
+          '| --- | --- |',
+          '| `apps/cli` | `toolsets/node.toml` |',
+          ''
+        ].join('\n')
+      )
+    })
+
+    it('lists a changed workspace manifest in the job summary', async () => {
+      expect.hasAssertions()
+
+      const files = pnpmMonorepo(
+        { 'apps/web': [] },
+        { 'apps/web/mise.toml': tasks('test') }
+      )
+      const repo = await createMonorepo(files)
+      const start = await pullRequest(repo)
+      await repo.commit({
+        'pnpm-workspace.yaml': `${files['pnpm-workspace.yaml']}# changed\n`
+      })
+      await setUpAction('affected')
+
+      await run()
+
+      await expect(summaryText()).resolves.toBe(
+        [
+          '## 1 affected project',
+          '',
+          `Comparing with ${start}, the merge base with origin/main.`,
+          '',
+          '| Project | Changed files |',
+          '| --- | --- |',
+          '| `apps/web` | `pnpm-workspace.yaml` |',
           ''
         ].join('\n')
       )

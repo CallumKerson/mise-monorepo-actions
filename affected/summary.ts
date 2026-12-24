@@ -2,6 +2,7 @@
  * The job summary: which projects the run counts as affected, and why
  */
 import type { Plan, Reason } from './planner.js'
+import { splitTaskName } from '../shared/workspace.js'
 import { summary } from '@actions/core'
 
 /** The most files the note on files that affect every project lists */
@@ -15,9 +16,12 @@ const MAX_ARROWS = 50
 interface Item {
   root: string
   isProject: boolean
-  /** Its own changed files */
+  /**
+   * The changed files that affect it, other than those that affect every
+   * project: its own, and shared ones such as a config file it includes
+   */
   changed: string[]
-  /** The folders of the affected projects it depends on */
+  /** The affected folders it depends on */
   dependencies: string[]
 }
 
@@ -31,6 +35,20 @@ const codeList = (values: string[], limit = values.length): string[] => {
   return hidden > 0 ? [...shown, `+${hidden} more`] : shown
 }
 
+/** The changed file `reason` names, unless it affects every project */
+const changedBy = (reason: Reason): string[] =>
+  'path' in reason && reason.type !== 'global-path' ? [reason.path] : []
+
+/** The folder `reason` says to depend on, given each project ID's folder */
+const dependencyOf = (reason: Reason, roots: Map<string, string>): string[] => {
+  if (reason.type === 'dependent') {
+    return [roots.get(reason.dependency) ?? reason.dependency]
+  }
+  return reason.type === 'affected-dependency'
+    ? [splitTaskName(reason.task)[0]?.folder ?? reason.task]
+    : []
+}
+
 /** The plan's projects and folders, sorted by folder */
 const itemsOf = ({ projects, folders }: Plan): Item[] => {
   const roots = new Map(projects.map(({ id, root }) => [id, root]))
@@ -38,14 +56,10 @@ const itemsOf = ({ projects, folders }: Plan): Item[] => {
     { root, reasons }: { root: string; reasons: Reason[] },
     isProject: boolean
   ): Item => ({
-    changed: reasons.flatMap((reason) =>
-      reason.type === 'changed-path' ? [reason.path] : []
-    ),
-    dependencies: reasons.flatMap((reason) =>
-      reason.type === 'dependent'
-        ? [roots.get(reason.dependency) ?? reason.dependency]
-        : []
-    ),
+    changed: [...new Set(reasons.flatMap((reason) => changedBy(reason)))],
+    dependencies: [
+      ...new Set(reasons.flatMap((reason) => dependencyOf(reason, roots)))
+    ].filter((dependency) => dependency !== root),
     isProject,
     root
   })
