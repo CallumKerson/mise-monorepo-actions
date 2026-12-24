@@ -30,9 +30,10 @@ them by hand. `mise run build` rebuilds them. Renovate can't run the build, so
 `.github/workflows/rebuild-dist.yaml` does it on `renovate/*` pull requests and
 pushes the result as the release GitHub App. `gitIgnoredAuthors` in
 `.github/renovate.json` holds that app's commit email, so Renovate keeps updating
-the branch. Pull requests that each pass CI can still leave `main` stale when
-they merge one after the other, so on `main` the workflow opens a
-`fix(deps): rebuild dist` pull request that merges itself.
+the branch. On `main`, `dist/` can't go stale: its ruleset requires a pull
+request to pass CI on the latest `main` before it merges. `rebaseWhen` in the
+Renovate config overrides the shared preset, which would leave Renovate's pull
+requests behind `main`.
 
 The README's examples pin this repo's latest releases. Renovate updates them
 after each release and merges the change itself, so hk's `readme_pins` step

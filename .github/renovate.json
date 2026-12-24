@@ -61,5 +61,6 @@
       ],
       "versioning": "regex:^(?<compatibility>[a-z-]+)-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
-  ]
+  ],
+  "rebaseWhen": "auto"
 }
