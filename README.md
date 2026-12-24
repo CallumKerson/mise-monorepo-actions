@@ -191,7 +191,16 @@ the pull request's merge commit, then a draft release titled
 notes. A tag that is already at the merge commit is reused; one at another
 commit fails the action, as does a title that no longer reads as a release.
 It checks the tag of a draft made before too, and recreates a missing one.
-Its `releases` output lists each draft as `{package, version, tag, sha, url}`,
+
+If GitHub fails while `release/propose` updates a pull request, its branch can
+hold one version's files under another version's title. The next run repairs an
+open pull request. If it merges first, `release/reconcile` fails before
+tagging, because the release commit names a different version from the title.
+Change the merged pull request's title to the version in the error, correct
+its description, then rerun the workflow. Your own commits on the release
+branch, and GitHub's **Update branch** button, don't cause this error.
+
+The `releases` output lists each draft as `{package, version, tag, sha, url}`,
 drafts from earlier runs included, so your asset jobs can build from each tag
 and a rerun can finish a half-done release.
 

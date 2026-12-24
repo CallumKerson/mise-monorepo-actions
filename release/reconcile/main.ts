@@ -6,6 +6,7 @@ import {
   type GitHub,
   type MergedRelease,
   type Release,
+  checkReleaseCommit,
   connect,
   createTag,
   draftRelease,
@@ -58,7 +59,7 @@ const draftMerged = async (
 /**
  * The package's draft release, made now or before, or none when its latest
  * release is published or it has never had a release pull request merged.
- * Checks the tag of a draft made before too.
+ * Checks the release commit and tag of a draft made before too.
  */
 const draftPackage = async (
   github: GitHub,
@@ -68,6 +69,7 @@ const draftPackage = async (
   if (merged === null || merged.release?.draft === false) {
     return []
   }
+  await checkReleaseCommit(github, pkg, merged)
   await tagMergeCommit(github, merged)
   const release = merged.release ?? (await draftMerged(github, pkg, merged))
   return [

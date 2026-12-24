@@ -12,6 +12,18 @@ import {
 import { type Package, releaseTag, versionProblem } from '../packages.js'
 import { findRelease } from './releases.js'
 
+/**
+ * The version `title` releases the package at, or null when it is no release
+ * title of the package's
+ */
+const releasedVersion = (pkg: Package, title: string): string | null => {
+  const prefix = releaseTitle(pkg, '')
+  const version = title.slice(prefix.length)
+  return title.startsWith(prefix) && versionProblem(version) === null
+    ? version
+    : null
+}
+
 /** The version in a release pull request's title. Fails when there is none. */
 const parseReleaseTitle = (pkg: Package, title: string): string => {
   const prefix = releaseTitle(pkg, '')
@@ -78,6 +90,31 @@ const findMergedRelease = async (
   const version = parseReleaseTitle(pkg, pullRequest.title)
   const tag = releaseTag(pkg, version)
   return { pullRequest, release: await findRelease(github, tag), tag, version }
+}
+
+/**
+ * Fails when the merged release pull request's last commit releases another
+ * version of the package than its title. Propose moves the branch before it
+ * sets the title, so a failure between the two leaves them apart. Any other
+ * last commit passes, such as a merge from the default branch.
+ */
+const checkReleaseCommit = async (
+  { octokit, repository }: GitHub,
+  pkg: Package,
+  { pullRequest, version }: PendingRelease
+): Promise<void> => {
+  const { data } = await octokit.rest.git.getCommit({
+    commit_sha: pullRequest.headSha,
+    owner: repository.owner,
+    repo: repository.name
+  })
+  const [subject = ''] = data.message.split('\n')
+  const committed = releasedVersion(pkg, subject)
+  if (committed !== null && committed !== version) {
+    throw new Error(
+      `${pkg.name}: release pull request #${pullRequest.number}'s title says ${version}, but its release commit holds ${committed}. Change its title to "${releaseTitle(pkg, committed)}", correct its description, which becomes the release notes, then run this again.`
+    )
+  }
 }
 
 /**
@@ -190,6 +227,7 @@ const isInMergeQueue = async (
 }
 
 export {
+  checkReleaseCommit,
   findMergedRelease,
   findPendingRelease,
   findPreviousTag,
