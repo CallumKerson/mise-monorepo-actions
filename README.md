@@ -406,6 +406,31 @@ env = { RELEASE_TASK = "prepare-release" }
 run = 'bash "$(git rev-parse --show-toplevel)/.release-tasks/release.sh"'
 ```
 
+To pin the tasks to a commit, use the release's full commit SHA as `ref` in
+both URLs, in place of the tag. Renovate's mise manager doesn't update these
+URLs, so change both by hand when you update the actions.
+
+### Skipping project tools and dependencies
+
+`release/plan` and `release/propose` run each package's tasks with plain
+`mise run`, which first installs every tool in the package's config and runs
+its `[deps]` providers with `auto = true`. Your release tasks may need them.
+If they don't, as with the default tasks, turn both off in the jobs that run
+plan and propose:
+
+```yaml
+    env:
+      # Install only the tools the release tasks list in their own `tools`
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+      # Don't run `auto = true` deps providers. Needs mise 2026.12.16 or later
+      MISE_DEPS_AUTO: "false"
+```
+
+Set `install: false` on `jdx/mise-action` in those jobs too, or it installs
+the tools itself. Older mise ignores `MISE_DEPS_AUTO` and runs the providers.
+Turning them off also avoids a provider that writes files Git doesn't ignore,
+which makes `release/propose` fail for an unclean checkout.
+
 ### Releasing this repository
 
 This repo uses the local actions from their committed `dist/` folders on `main`.
