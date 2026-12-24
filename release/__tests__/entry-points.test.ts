@@ -36,7 +36,7 @@ describe('committed release entry points', () => {
     const plan = await runEntry('release/plan', repo.dir, { token })
 
     expect(JSON.parse(plan('releases'))).toStrictEqual([
-      { package: 'web', version }
+      { package: 'web', root: 'web', version }
     ])
 
     const propose = await runEntry('release/propose', repo.dir, {

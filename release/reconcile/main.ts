@@ -24,6 +24,8 @@ interface DraftedRelease {
   tag: string
   sha: string
   url: string
+  /** The package's folder, `.` for the root package */
+  root: string
 }
 
 /**
@@ -75,6 +77,7 @@ const draftPackage = async (
   return [
     {
       package: pkg.name,
+      root: pkg.root,
       sha: merged.pullRequest.mergeCommitSha,
       tag: merged.tag,
       url: release.url,

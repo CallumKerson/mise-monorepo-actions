@@ -16,6 +16,8 @@ import { readWorkspace } from '../../shared/workspace.js'
 interface PlannedRelease {
   package: string
   version: string
+  /** The package's folder, `.` for the root package */
+  root: string
 }
 
 /** What planning one package needs */
@@ -46,7 +48,7 @@ const planPackage = async (
     return []
   }
   info(`${pkg.name}: ${version}`)
-  return [{ package: pkg.name, version }]
+  return [{ package: pkg.name, root: pkg.root, version }]
 }
 
 /** Plans the releases of the monorepo at `dir` and sets the outputs */
