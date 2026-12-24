@@ -94,6 +94,7 @@ describe('release/reconcile', () => {
     expect(releases()).toStrictEqual([
       {
         package: 'web',
+        root: 'apps/web',
         sha: sha('b'),
         tag: 'web-v1.2.0',
         url: 'https://github.com/acme/monorepo/releases/tag/web-v1.2.0',
@@ -178,6 +179,7 @@ describe('release/reconcile', () => {
     expect(releases()).toStrictEqual([
       {
         package: 'web',
+        root: 'apps/web',
         sha: sha('b'),
         tag: 'web-v1.2.0',
         url: 'https://github.com/acme/monorepo/releases/tag/web-v1.2.0',
@@ -480,7 +482,9 @@ describe('release/reconcile', () => {
     expect(github.repository.releases).toMatchObject([
       { name: 'v1.0.0', tagName: 'v1.0.0' }
     ])
-    expect(releases()).toMatchObject([{ package: 'monorepo', tag: 'v1.0.0' }])
+    expect(releases()).toMatchObject([
+      { package: 'monorepo', root: '.', tag: 'v1.0.0' }
+    ])
   })
 
   describe("the merged pull request's last commit", () => {

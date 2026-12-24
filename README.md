@@ -198,9 +198,12 @@ Change the merged pull request's title to the version in the error, correct
 its description, then rerun the workflow. Your own commits on the release
 branch, and GitHub's **Update branch** button, don't cause this error.
 
-The `releases` output lists each draft as `{package, version, tag, sha, url}`,
-drafts from earlier runs included, so your asset jobs can build from each tag
-and a rerun can finish a half-done release.
+The `releases` output lists each draft as
+`{package, version, tag, sha, url, root}`, drafts from earlier runs included,
+so your asset jobs can build from each tag and a rerun can finish a half-done
+release. `root` is the package's folder relative to the repository root, or
+`.` for the root package. `release/plan`'s `releases` output lists
+`{package, version, root}`.
 
 A package releases one version at a time. Until its draft is published,
 `release/plan` leaves the package out and `release/propose` skips it, so no
@@ -561,19 +564,21 @@ call it over `release/reconcile`'s output as a matrix:
         include: ${{ fromJSON(needs.reconcile.outputs.releases) }}
     uses: ./.github/workflows/release-package.yaml
     with:
-      package: ${{ matrix.package }}
+      root: ${{ matrix.root }}
       tag: ${{ matrix.tag }}
     secrets: inherit
 ```
 
 Inside `release-package.yaml`, the publish job `needs` the asset jobs and
-uses the gate above. This example assumes packages live under `apps/<name>`.
+uses the gate above. `mise run :build` runs the `build` task of the package in
+the working directory, so the same step works for any folder, the root
+package's included.
 
 ```yaml
 on:
   workflow_call:
     inputs:
-      package:
+      root:
         type: string
         required: true
       tag:
@@ -588,9 +593,8 @@ jobs:
         with:
           ref: ${{ inputs.tag }}
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-      - env:
-          PACKAGE: ${{ inputs.package }}
-        run: mise run "//apps/$PACKAGE:build"
+      - run: mise run :build
+        working-directory: ${{ inputs.root }}
       # Upload and sign the assets here
 
   publish:
@@ -609,26 +613,11 @@ jobs:
           tag: ${{ inputs.tag }}
 ```
 
-For a repository named `monorepo` with a root package and a package in
-`libs/core`, replace the build step above with the following. The checkout
-step still uses the draft's tag, and the matrix stays the same.
-
-```yaml
-      - env:
-          PACKAGE: ${{ inputs.package }}
-        run: |
-          case "$PACKAGE" in
-            monorepo) mise run //:build ;;
-            core) mise run //libs/core:build ;;
-            *) echo "Unknown package: $PACKAGE" >&2; exit 1 ;;
-          esac
-```
-
 Each matrix entry runs the whole reusable workflow, so
 one package's failed build holds back only its own release, and a new package
 needs no change. Every package shares the same jobs, though, so asset tasks
 must have the same names in every package, or the jobs must branch on
-`inputs.package`. Signing tools that rely on the workflow's identity, such as
+`inputs.root`. Signing tools that rely on the workflow's identity, such as
 artefact attestations, see the reusable workflow's, which matters if your
 verification policy names the calling workflow.
 
@@ -650,7 +639,9 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
         with:
           ref: ${{ matrix.tag }}
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-      # Build, upload and sign the assets of ${{ matrix.package }} here
+      - run: mise run :build
+        working-directory: ${{ matrix.root }}
+      # Upload and sign the assets here
 
   publish:
     needs: [reconcile, attach-assets]

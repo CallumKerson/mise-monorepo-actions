@@ -104,7 +104,9 @@ describe('release/plan', () => {
     await run()
 
     expect(action().failure).toBeUndefined()
-    expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+    expect(releases()).toStrictEqual([
+      { package: 'web', root: 'apps/web', version: '1.2.0' }
+    ])
   })
 
   it.each(['1.2.3-rc.1+build.5', '2026.12', '2026.01.05', '2026.12.24.1', '5'])(
@@ -119,7 +121,9 @@ describe('release/plan', () => {
       await run()
 
       expect(action().failure).toBeUndefined()
-      expect(releases()).toStrictEqual([{ package: 'web', version }])
+      expect(releases()).toStrictEqual([
+        { package: 'web', root: 'apps/web', version }
+      ])
     }
   )
 
@@ -167,7 +171,9 @@ describe('release/plan', () => {
     await run()
 
     expect(action().failure).toBeUndefined()
-    expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+    expect(releases()).toStrictEqual([
+      { package: 'web', root: 'apps/web', version: '1.2.0' }
+    ])
   })
 
   it('runs automatic deps providers by default', async () => {
@@ -198,7 +204,9 @@ describe('release/plan', () => {
       await run()
 
       expect(action().failure).toBeUndefined()
-      expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+      expect(releases()).toStrictEqual([
+        { package: 'web', root: 'apps/web', version: '1.2.0' }
+      ])
       await expect(
         readdir(path.join(repo.dir, 'apps/web'))
       ).resolves.not.toContain('generated')
@@ -219,7 +227,9 @@ describe('release/plan', () => {
     await run()
 
     expect(action().failure).toBeUndefined()
-    expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+    expect(releases()).toStrictEqual([
+      { package: 'web', root: 'apps/web', version: '1.2.0' }
+    ])
     expect(logged('info')).toContain('api: nothing to release')
   })
 
@@ -258,8 +268,8 @@ describe('release/plan', () => {
       failure: undefined,
       pages: [1, 2],
       releases: [
-        { package: 'api', version: '1.2.0' },
-        { package: 'web', version: '1.2.0' }
+        { package: 'api', root: 'apps/api', version: '1.2.0' },
+        { package: 'web', root: 'apps/web', version: '1.2.0' }
       ]
     })
 
@@ -277,6 +287,7 @@ describe('release/plan', () => {
       pages: [1, 2, 1, 2],
       releases: ['api', 'docs', 'web'].map((name) => ({
         package: name,
+        root: `apps/${name}`,
         version: '1.2.0'
       }))
     })
@@ -309,7 +320,9 @@ describe('release/plan', () => {
       await run()
 
       expect(action().failure).toBeUndefined()
-      expect(releases()).toStrictEqual([{ package: 'api', version: '2.0.0' }])
+      expect(releases()).toStrictEqual([
+        { package: 'api', root: 'apps/api', version: '2.0.0' }
+      ])
       expect(logged('info')).toContain(
         'web: skipped, as web-v1.2.0 from pull request #1 has no published release yet'
       )
@@ -365,7 +378,9 @@ describe('release/plan', () => {
       await run()
 
       expect(action().failure).toBeUndefined()
-      expect(releases()).toStrictEqual([{ package: 'web', version: '1.3.0' }])
+      expect(releases()).toStrictEqual([
+        { package: 'web', root: 'apps/web', version: '1.3.0' }
+      ])
     })
 
     it('fails when the merged title has no version', async () => {
@@ -402,8 +417,8 @@ describe('release/plan', () => {
 
       expect(action().failure).toBeUndefined()
       expect(releases()).toStrictEqual([
-        { package: 'shop', version: '3.0.0' },
-        { package: 'web', version: '1.2.0' }
+        { package: 'shop', root: '.', version: '3.0.0' },
+        { package: 'web', root: 'apps/web', version: '1.2.0' }
       ])
       await expect(recorded(repo.dir)).resolves.toStrictEqual({
         RELEASE_NAME: 'shop',
@@ -652,7 +667,9 @@ describe('release/plan', () => {
       await run()
 
       expect(action().failure).toBeUndefined()
-      expect(releases()).toStrictEqual([{ package: 'web', version: '1.2.0' }])
+      expect(releases()).toStrictEqual([
+        { package: 'web', root: 'apps/web', version: '1.2.0' }
+      ])
     })
 
     it('fails when a package lacks prepare-release-task', async () => {

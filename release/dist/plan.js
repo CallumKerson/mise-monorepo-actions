@@ -23,6 +23,7 @@ const planPackage = async ({ github, settings, task }, pkg) => {
 	info(`${pkg.name}: ${version}`);
 	return [{
 		package: pkg.name,
+		root: pkg.root,
 		version
 	}];
 };

@@ -28,9 +28,10 @@ outputs:
   releases:
     description: >-
       Each package's draft release, as a JSON array of
-      `{package, version, tag, sha, url}`, for asset and `release/publish`
-      jobs. It includes drafts that already existed, so a rerun can finish
-      them
+      `{package, version, tag, sha, url, root}`, for asset and
+      `release/publish` jobs. `root` is the package's folder, `.` for the
+      root package. It includes drafts that already existed, so a rerun can
+      finish them
 
 runs:
   using: node24

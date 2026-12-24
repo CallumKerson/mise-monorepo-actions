@@ -30,8 +30,9 @@ outputs:
   releases:
     description: >-
       The packages with something to release, as a JSON array of
-      `{package, version}`, for a `release/propose` matrix. A package with a
-      pending release is left out
+      `{package, version, root}`, for a `release/propose` matrix. `root` is the
+      package's folder, `.` for the root package. A package with a pending
+      release is left out
 
 runs:
   using: node24

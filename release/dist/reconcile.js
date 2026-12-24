@@ -36,6 +36,7 @@ const draftPackage = async (github, pkg) => {
 	const release = merged.release ?? await draftMerged(github, pkg, merged);
 	return [{
 		package: pkg.name,
+		root: pkg.root,
 		sha: merged.pullRequest.mergeCommitSha,
 		tag: merged.tag,
 		url: release.url,
