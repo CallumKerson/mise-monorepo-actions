@@ -1,5 +1,15 @@
 # Changelog
 
+## affected-v0.3.0
+
+### Features
+
+- make the job summary easier to read (#119)
+
+### Fixes
+
+- show every reason mise gives in the job summary (#142)
+
 ## affected-v0.2.0
 
 ### Features
