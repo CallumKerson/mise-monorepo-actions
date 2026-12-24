@@ -6,7 +6,8 @@ GitHub Actions for monorepos that use mise tasks.
   vitest suite against real git and mise.
 - hk runs the linters on staged files before each commit, plus a
   conventional commit check on the message. Linter configs live in
-  `.config/`.
+  `.config/`, apart from arbitre's, `.github/arbitre.yaml`. It runs the
+  pedantic profile over the workflows and fails on any finding.
 - Tools, pnpm included, come from mise (`.config/mise.toml`); mise runs
   `pnpm install` before tasks when `package.json` or `pnpm-lock.yaml`
   change. Add dependencies with `pnpm add`.

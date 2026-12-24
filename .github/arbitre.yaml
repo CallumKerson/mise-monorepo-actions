@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/arbitre/main/schema/arbitre-config.json
+profile: pedantic
+# Fail on warnings and notes too, as most pedantic rules report those
+strict-exit: true
