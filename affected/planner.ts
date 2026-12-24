@@ -21,10 +21,18 @@ interface MatrixEntry {
 
 /** Why mise counts a project or a task as affected */
 type Reason =
-  | { type: 'changed-path'; path: string }
-  | { type: 'dependent'; dependency: string }
+  /** A changed file in the project, or in a projectless task's `sources` */
+  | { type: 'changed-path' | 'changed-source'; path: string }
+  /** A changed file outside the project that mise ties to it */
+  | {
+      type: 'included-config' | 'lockfile' | 'workspace-manifest'
+      path: string
+    }
   /** A changed file outside every project, which affects them all */
   | { type: 'global-path'; path: string }
+  | { type: 'dependent'; dependency: string }
+  /** An affected task that a projectless task depends on */
+  | { type: 'affected-dependency'; task: string }
 
 /** A project the changes affect, and why, as mise gives it */
 interface AffectedProject {

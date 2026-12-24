@@ -17885,12 +17885,19 @@ const codeList = (values, limit = values.length) => {
 	const hidden = values.length - shown.length;
 	return hidden > 0 ? [...shown, `+${hidden} more`] : shown;
 };
+/** The changed file `reason` names, unless it affects every project */
+const changedBy = (reason) => "path" in reason && reason.type !== "global-path" ? [reason.path] : [];
+/** The folder `reason` says to depend on, given each project ID's folder */
+const dependencyOf = (reason, roots) => {
+	if (reason.type === "dependent") return [roots.get(reason.dependency) ?? reason.dependency];
+	return reason.type === "affected-dependency" ? [splitTaskName(reason.task)[0]?.folder ?? reason.task] : [];
+};
 /** The plan's projects and folders, sorted by folder */
 const itemsOf = ({ projects, folders }) => {
 	const roots = new Map(projects.map(({ id, root }) => [id, root]));
 	const itemOf = ({ root, reasons }, isProject) => ({
-		changed: reasons.flatMap((reason) => reason.type === "changed-path" ? [reason.path] : []),
-		dependencies: reasons.flatMap((reason) => reason.type === "dependent" ? [roots.get(reason.dependency) ?? reason.dependency] : []),
+		changed: [...new Set(reasons.flatMap((reason) => changedBy(reason)))],
+		dependencies: [...new Set(reasons.flatMap((reason) => dependencyOf(reason, roots)))].filter((dependency) => dependency !== root),
 		isProject,
 		root
 	});
