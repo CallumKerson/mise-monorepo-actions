@@ -34,7 +34,7 @@ env:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       base: ${{ steps.plan.outputs.base }}
@@ -55,7 +55,7 @@ jobs:
 
   lint:
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -73,7 +73,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.any == 'true'
     name: ${{ matrix.project == '.' && 'root' || matrix.project }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -94,7 +94,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.any == 'true'
     name: ${{ matrix.project == '.' && 'root' || matrix.project }} (minimum mise)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -119,7 +119,7 @@ jobs:
     # Always runs, so a run with no test jobs still has a result
     if: always()
     needs: [plan, lint, test, minimum-mise]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       # Fail closed: the test jobs may skip only when the plan selected nothing
