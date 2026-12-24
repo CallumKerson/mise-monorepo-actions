@@ -20305,8 +20305,9 @@ const changeList = (changes) => [...changes.additions.map((file) => `${file.path
 /** The most files GitHub's compare API lists; it leaves out any more */
 const compareFileLimit = 300;
 /**
-* The files `head` changes since its merge base with `base`, as a changeList,
-* or null when they may be more than the compare API lists
+* Whether `head` is behind `base`, and the files it changes since their merge
+* base, as a changeList, or null when they may be more than the compare API
+* lists
 */
 const changesBetween = async ({ octokit, repository }, base, head) => {
 	const { data } = await octokit.rest.repos.compareCommitsWithBasehead({
@@ -20314,18 +20315,45 @@ const changesBetween = async ({ octokit, repository }, base, head) => {
 		owner: repository.owner,
 		repo: repository.name
 	});
+	const behind = data.behind_by > 0;
 	const files = data.files ?? [];
-	if (files.length >= compareFileLimit) return null;
-	return files.flatMap((file) => [...file.status === "renamed" ? [`${file.previous_filename} -`] : [], file.status === "removed" ? `${file.filename} -` : `${file.filename} ${file.sha}`]).toSorted();
+	if (files.length >= compareFileLimit) return {
+		behind,
+		held: null
+	};
+	return {
+		behind,
+		held: files.flatMap((file) => [...file.status === "renamed" ? [`${file.previous_filename} -`] : [], file.status === "removed" ? `${file.filename} -` : `${file.filename} ${file.sha}`]).toSorted()
+	};
+};
+/**
+* Whether a ruleset stops pull requests that are behind `branch` from
+* merging. GitHub refuses to list rules on a plan without rulesets.
+*/
+const requiresUpToDate = async ({ octokit, repository }, branch) => {
+	try {
+		return (await octokit.paginate(octokit.rest.repos.getBranchRules, {
+			branch,
+			owner: repository.owner,
+			repo: repository.name
+		})).some((rule) => rule.type === "required_status_checks" && rule.parameters?.strict_required_status_checks_policy === true);
+	} catch (error) {
+		const status = statusOf(error);
+		const message = error instanceof Error ? error.message : String(error);
+		if ((status === forbidden || status === 404) && !isRateLimited(status, message, error)) return false;
+		throw error;
+	}
 };
 /**
 * Whether the open release pull request already holds the release: the same
-* title, body and file changes from the default branch
+* title, body and file changes from the default branch, on its head if a
+* ruleset requires that to merge
 */
 const holdsRelease = async (github, pkg, { pullRequest, release }) => {
 	if (pullRequest.title !== releaseTitle(pkg, release.version) || pullRequest.body !== release.body) return false;
-	const held = await changesBetween(github, release.base.sha, pullRequest.headSha);
-	return held !== null && held.join("\n") === changeList(release.changes).join("\n");
+	const { behind, held } = await changesBetween(github, release.base.sha, pullRequest.headSha);
+	if (held === null || held.join("\n") !== changeList(release.changes).join("\n")) return false;
+	return !behind || !await requiresUpToDate(github, release.base.branch);
 };
 /**
 * Commits the release on the exact base used to prepare it. Recheck before

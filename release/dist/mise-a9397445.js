@@ -1,4 +1,4 @@
-import { capture } from "./core-cd5edd35.js";
+import { capture } from "./core-a0f220b4.js";
 // shared/mise.ts
 /**
 * The mise every action that runs mise needs: on PATH, and at least

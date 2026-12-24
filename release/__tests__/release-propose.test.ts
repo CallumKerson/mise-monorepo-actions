@@ -638,6 +638,42 @@ describe('release/propose', () => {
       })
     })
 
+    it('moves an unchanged release onto the default branch when a ruleset requires it to be up to date', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      github.repository.requiresUpToDate = true
+      await setUpAction('release/propose', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      await repo.git('reset', '--hard', '--quiet')
+      const main = await repo.commit({ 'README.md': 'Unrelated\n' })
+      github.repository.refs.set('heads/main', main)
+      await setUpAction('release/propose', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toStrictEqual({
+        operation: 'updated',
+        'pull-request-number': '1',
+        'pull-request-url': 'https://github.com/acme/monorepo/pull/1',
+        version: '1.2.0'
+      })
+
+      const head = github.repository.refs.get('heads/release/web') ?? ''
+
+      expect(github.repository.commits.get(head)).toMatchObject({
+        additions: { 'apps/web/VERSION': '1.2.0\n' },
+        parent: main
+      })
+    })
+
     it('leaves it alone, with a warning, while it is in a merge queue', async () => {
       expect.hasAssertions()
 
@@ -929,6 +965,62 @@ describe('release/propose', () => {
         'web: pull request #1 already holds 1.2.0'
       )
     })
+
+    it('when the open pull request already holds the release on the head a ruleset requires', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      github.repository.requiresUpToDate = true
+      await setUpAction('release/propose', {
+        package: 'web',
+        token: 'test-token'
+      })
+      await run()
+      await repo.git('reset', '--hard', '--quiet')
+      await setUpAction('release/propose', {
+        package: 'web',
+        token: 'test-token'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs.operation).toBe('unchanged')
+    })
+
+    it.each([
+      { requiresUpToDate: false, title: 'no ruleset requires otherwise' },
+      { requiresUpToDate: null, title: 'the plan has no rulesets' }
+    ])(
+      'when the open pull request holds the release but is behind, and $title',
+      async ({ requiresUpToDate }) => {
+        expect.hasAssertions()
+
+        const { github, repo } = await webMonorepo()
+        github.repository.requiresUpToDate = requiresUpToDate
+        await setUpAction('release/propose', {
+          package: 'web',
+          token: 'test-token'
+        })
+        await run()
+        const head = github.repository.refs.get('heads/release/web')
+        await repo.git('reset', '--hard', '--quiet')
+        github.repository.refs.set(
+          'heads/main',
+          await repo.commit({ 'README.md': 'Unrelated\n' })
+        )
+        await setUpAction('release/propose', {
+          package: 'web',
+          token: 'test-token'
+        })
+
+        await run()
+
+        expect(action().failure).toBeUndefined()
+        expect(action().outputs.operation).toBe('unchanged')
+        expect(github.repository.refs.get('heads/release/web')).toBe(head)
+      }
+    )
   })
 
   it('updates a pull request whose changes outgrow the compare API, as it may not hold the release', async () => {
