@@ -26,6 +26,11 @@ interface FakePullRequest {
   body: string
   /** The head branch, such as `release/web` */
   head: string
+  /**
+   * Its last commit, which a merged pull request keeps when its branch moves
+   * or goes. An open one's is its head branch's.
+   */
+  headSha: string | null
   /** The base branch, such as `main` */
   base: string
   state: 'open' | 'closed'
@@ -203,7 +208,10 @@ const pullRequestJson = (
   head: {
     label: `${repository.owner}:${pullRequest.head}`,
     ref: pullRequest.head,
-    sha: repository.refs.get(`heads/${pullRequest.head}`) ?? null
+    sha:
+      pullRequest.headSha ??
+      repository.refs.get(`heads/${pullRequest.head}`) ??
+      null
   },
   html_url: `https://github.com/${repository.owner}/${repository.name}/pull/${pullRequest.number}`,
   merge_commit_sha: pullRequest.mergeCommitSha,
@@ -340,6 +348,7 @@ const createPullRequest: Handler = (repository, { body }) => {
     body: text,
     comments: [],
     head,
+    headSha: null,
     inMergeQueue: false,
     mergeCommitSha: null,
     mergedAt: null,
@@ -544,9 +553,13 @@ const fakeSha = (repository: FakeRepository, text: string): string =>
 const treeOf = (sha: string): string =>
   createHash('sha1').update(`tree of ${sha}`).digest('hex')
 
-/** GET /repos/{owner}/{repo}/git/commits/{sha}: only its tree */
-const getCommit: Handler = (_repository, { params }) => ({
-  json: { sha: params.sha, tree: { sha: treeOf(params.sha ?? '') } },
+/** GET /repos/{owner}/{repo}/git/commits/{sha}: only its message and tree */
+const getCommit: Handler = (repository, { params }) => ({
+  json: {
+    message: repository.commits.get(params.sha ?? '')?.message ?? '',
+    sha: params.sha,
+    tree: { sha: treeOf(params.sha ?? '') }
+  },
   status: 200
 })
 
@@ -1005,6 +1018,7 @@ const createGitHub = async ({
       base: repository.defaultBranch,
       body: '',
       comments: [],
+      headSha: mergedAt === null ? null : 'e'.repeat(40),
       inMergeQueue: false,
       mergeCommitSha: mergedAt === null ? null : 'f'.repeat(40),
       number: repository.pullRequests.length + 1,

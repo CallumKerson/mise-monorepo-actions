@@ -3,9 +3,9 @@
  * monorepo and a fake GitHub repository in, then outputs and the repository's
  * tags and releases out
  */
+import { type FakeGitHub, createGitHub } from '../__fixtures__/github.js'
 import { action, setUpAction } from '../../shared/__fixtures__/core.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createGitHub } from '../__fixtures__/github.js'
 import { createMonorepo } from '../../shared/__fixtures__/monorepo.js'
 import { run } from '../reconcile/main.js'
 
@@ -481,6 +481,82 @@ describe('release/reconcile', () => {
       { name: 'v1.0.0', tagName: 'v1.0.0' }
     ])
     expect(releases()).toMatchObject([{ package: 'monorepo', tag: 'v1.0.0' }])
+  })
+
+  describe("the merged pull request's last commit", () => {
+    /** Merges web's 1.0.0 release pull request, whose last commit is `message` */
+    const mergeWithCommit = async (message: string): Promise<FakeGitHub> => {
+      await createMonorepo({ 'apps/web/mise.toml': releaseTasks })
+      const github = await createGitHub()
+      github.repository.commits.set(sha('c'), {
+        additions: {},
+        deletions: [],
+        message,
+        parent: sha('a'),
+        signed: true
+      })
+      // The branch has since been reused, so only the pull request has it
+      github.repository.refs.set('heads/release/web', sha('d'))
+      github.addPullRequest(
+        {
+          head: 'release/web',
+          headSha: sha('c'),
+          mergeCommitSha: sha('b'),
+          title: 'chore(release): web v1.0.0'
+        },
+        { merged: true }
+      )
+      await setUpAction('release/reconcile', { token: 'test-token' })
+      return github
+    }
+
+    it('fails before tagging when it releases another version', async () => {
+      expect.hasAssertions()
+
+      const github = await mergeWithCommit(
+        'chore(release): web v1.2.3\n\nCo-authored-by: Someone'
+      )
+
+      await run()
+
+      expect(action().failure).toBe(
+        'web: release pull request #1\'s title says 1.0.0, but its release commit holds 1.2.3. Change its title to "chore(release): web v1.2.3", correct its description, which becomes the release notes, then run this again.'
+      )
+      expect([...github.repository.refs.keys()]).not.toContain(
+        'tags/web-v1.0.0'
+      )
+      expect(github.repository.releases).toStrictEqual([])
+    })
+
+    it('drafts the release once the title is corrected', async () => {
+      expect.hasAssertions()
+
+      const github = await mergeWithCommit('chore(release): web v1.2.3')
+      for (const pullRequest of github.repository.pullRequests) {
+        pullRequest.title = 'chore(release): web v1.2.3'
+      }
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(releases()).toMatchObject([{ sha: sha('b'), version: '1.2.3' }])
+    })
+
+    it.each([
+      'chore(release): web v1.0.0',
+      "Merge branch 'main' into release/web",
+      'docs: reword the release notes',
+      'chore(release): api v1.2.3'
+    ])('drafts the release when it is "%s"', async (message) => {
+      expect.hasAssertions()
+
+      await mergeWithCommit(message)
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(releases()).toMatchObject([{ sha: sha('b'), version: '1.0.0' }])
+    })
   })
 
   it("fails when the merged pull request's title no longer parses", async () => {

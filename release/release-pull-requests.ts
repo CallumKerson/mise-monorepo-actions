@@ -8,6 +8,7 @@ export {
 export { commentOnce } from './github/comments.js'
 export { includedPullRequests } from './github/included.js'
 export {
+  checkReleaseCommit,
   findMergedRelease,
   findPendingRelease,
   findPreviousTag,

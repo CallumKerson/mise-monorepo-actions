@@ -1,4 +1,4 @@
-import { connect, createTag, draftRelease, findMergedRelease, getInput, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-57380e14.js";
+import { checkReleaseCommit, connect, createTag, draftRelease, findMergedRelease, getInput, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-cd5edd35.js";
 import { checkMise } from "./mise-a9397445.js";
 // release/reconcile/main.ts
 /**
@@ -26,11 +26,12 @@ const draftMerged = async (github, pkg, merged) => {
 /**
 * The package's draft release, made now or before, or none when its latest
 * release is published or it has never had a release pull request merged.
-* Checks the tag of a draft made before too.
+* Checks the release commit and tag of a draft made before too.
 */
 const draftPackage = async (github, pkg) => {
 	const merged = await findMergedRelease(github, pkg);
 	if (merged === null || merged.release?.draft === false) return [];
+	await checkReleaseCommit(github, pkg, merged);
 	await tagMergeCommit(github, merged);
 	const release = merged.release ?? await draftMerged(github, pkg, merged);
 	return [{
