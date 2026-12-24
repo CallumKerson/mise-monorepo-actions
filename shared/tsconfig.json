@@ -2,6 +2,7 @@
   "extends": "../tsconfig.json",
   "include": [
     ".",
+    "../.config/hk/*.ts",
     "../.config/vitest.config.ts",
     "../tsdown.config.ts"
   ]

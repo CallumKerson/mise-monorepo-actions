@@ -34,6 +34,12 @@ the branch. Pull requests that each pass CI can still leave `main` stale when
 they merge one after the other, so on `main` the workflow opens a
 `fix(deps): rebuild dist` pull request that merges itself.
 
+The README's examples pin this repo's latest releases. Renovate updates them
+after each release and merges the change itself, so hk's `readme_pins` step
+checks that each action, input and task script an example uses exists in the
+release it pins. An example of an unreleased input fails it: document the
+input in prose, and add it to the example once it's released.
+
 Run `mise run test:affected` for a local PR check against `origin/main`.
 The CI environment adds a dependency from shared code to the root so
 toolchain changes select the library and both packages. Keep that edge out of

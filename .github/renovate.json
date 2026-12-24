@@ -1,11 +1,33 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "datasourceTemplate": "github-tags",
+      "depNameTemplate": "CallumKerson/mise-monorepo-actions",
+      "description": "The README's default git-cliff tasks fetch their script from a release tag, which no manager reads",
+      "managerFilePatterns": [
+        "/^README\\.md$/"
+      ],
+      "matchStrings": [
+        "mise-monorepo-actions\\.git//[^?\\s]+\\?ref=(?<currentValue>release-v\\d+\\.\\d+\\.\\d+)"
+      ]
+    }
+  ],
   "extends": [
     "github>CallumKerson/renovate-config#v1.5.0"
   ],
   "gitIgnoredAuthors": [
     "337474389+callumkerson-release[bot]@users.noreply.github.com"
   ],
+  "github-actions": {
+    "description": [
+      "The README's workflow examples pin actions too"
+    ],
+    "managerFilePatterns": [
+      "/^README\\.md$/"
+    ]
+  },
   "packageRules": [
     {
       "allowedVersions": "<25",
@@ -14,6 +36,30 @@
         "node",
         "@types/node"
       ]
+    },
+    {
+      "description": "The README's examples are documentation, so updating them must not cut a release",
+      "matchFileNames": [
+        "README.md"
+      ],
+      "semanticCommitType": "docs"
+    },
+    {
+      "automerge": true,
+      "description": "Move the README's examples to each release of this repo straight away, breaking ones too: hk's readme_pins step fails CI when an example no longer works. The versioning is the shared preset's, which only covers the github-actions manager",
+      "extractVersion": "^(?<version>.+)$",
+      "groupName": "README release pins",
+      "matchFileNames": [
+        "README.md"
+      ],
+      "matchPackageNames": [
+        "CallumKerson/mise-monorepo-actions"
+      ],
+      "minimumReleaseAge": null,
+      "schedule": [
+        "* * * * *"
+      ],
+      "versioning": "regex:^(?<compatibility>[a-z-]+)-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
   ]
 }
