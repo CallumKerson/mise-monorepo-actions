@@ -32,8 +32,13 @@ env:
   # the new entry into .config/mise.lock
   MISE_LOCKED: "1"
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   plan:
+    name: plan the affected projects
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -54,6 +59,7 @@ jobs:
           tasks: verify
 
   lint:
+    name: lint the changed files
     needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -71,7 +77,7 @@ jobs:
 
   test:
     needs: plan
-    if: needs.plan.outputs.any == 'true'
+    if: ${{ needs.plan.outputs.any == 'true' }}
     name: ${{ matrix.project == '.' && 'root' || matrix.project }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -92,7 +98,7 @@ jobs:
 
   minimum-mise:
     needs: plan
-    if: needs.plan.outputs.any == 'true'
+    if: ${{ needs.plan.outputs.any == 'true' }}
     name: ${{ matrix.project == '.' && 'root' || matrix.project }} (minimum mise)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -104,20 +110,21 @@ jobs:
         with:
           persist-credentials: false
       # Linting doesn't depend on the mise version, so the root skips
-      - if: matrix.project != '.'
+      - if: ${{ matrix.project != '.' }}
         uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           version: ${{ env.MINIMUM_MISE }}
           install_args: node pnpm
-      - if: matrix.project != '.'
+      - if: ${{ matrix.project != '.' }}
         name: ${{ matrix.tasks }}
         env:
           TASKS: ${{ matrix.tasks }}
         run: mise run "$TASKS"
 
   ci:
+    name: ci  # the check main's ruleset requires
     # Always runs, so a run with no test jobs still has a result
-    if: always()
+    if: ${{ always() }}
     needs: [plan, lint, test, minimum-mise]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
