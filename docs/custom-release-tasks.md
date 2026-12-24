@@ -36,11 +36,21 @@ For a package in `libs/core` that depends on `shared`, `paths-format: space`
 Prefer JSON when paths can contain the chosen separator. The root package
 sees only `.` (or `["."]` in JSON), which covers the whole checkout.
 
-Both tasks have their stdout trimmed. Print a bare version such as `1.2.3`
-from `next-version`, and send logs from either task to stderr. Propose
-puts the version into a pull request title such as
-`chore(release): core v1.2.3`. See [#42][version-validation] for the remaining
-validation work. The writing task's stdout becomes the pull request body.
+Both tasks have their stdout trimmed, so send logs from either task to
+stderr. The writing task's stdout becomes the pull request body.
+
+The version's format is up to you: `1.2.3`, `1.2.3-rc.1`, `2026.12`,
+`2026.01.05` and `5` all work, and only the default git-cliff tasks need
+SemVer. The version goes into the pull request's title, such as
+`chore(release): core v2026.12`, and the tag, such as `core-v2026.12`, so
+it must:
+
+- be one line with no whitespace
+- start with a digit: leave out the `v`, as the actions add it
+- make a valid [Git tag][git-tag], which rules out `1..2` and `1.2.lock`
+
+Plan and propose fail on any other version before they change anything on
+GitHub.
 
 Both tasks run with plain `mise run`, so your mise settings decide whether the
 package's tools are installed and its `auto = true` deps providers run first.
@@ -55,4 +65,4 @@ files anywhere in the checkout. It can add or edit regular non-executable
 files and delete files. Symlinks and mode changes fail before writing to
 GitHub.
 
-[version-validation]: https://github.com/CallumKerson/mise-monorepo-actions/issues/42
+[git-tag]: https://git-scm.com/docs/git-check-ref-format

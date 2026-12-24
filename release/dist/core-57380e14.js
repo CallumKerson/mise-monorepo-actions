@@ -19842,8 +19842,23 @@ const toPackage = (workspace, project, repositoryName) => {
 };
 /** The package's tag for `version`: `<name>-v<version>`, or `v<version>` */
 const releaseTag = (pkg, version) => pkg.isRoot ? `v${version}` : `${pkg.name}-v${version}`;
-/** A whole root package's tag, `v<version>` */
-const rootTag = /^v\d+\.\d+\.\d+\S*$/u;
+/**
+* What Git allows nowhere in a tag, bar whitespace: control characters, the
+* characters `~^:?*[\\`, `..`, `@{`, `//`, a path part that starts with a dot
+* or ends in `.lock`, and a final `/` or `.`
+*/
+const invalidInTag = /[\p{Cc}~^:?*[\\]|\.\.|@\{|\/\/|\/\.|\.lock(?:\/|$)|[/.]$/u;
+/**
+* Why `version` can't be a package's version, or null when it can. Its format
+* is up to the package: this checks only what the release pull request's title
+* and the tag need.
+*/
+const versionProblem = (version) => {
+	if (/\s/u.test(version)) return "must be one line with no whitespace";
+	if (/^v\d/iu.test(version)) return "must not start with a v, as the tag and title add it";
+	if (!/^\d/u.test(version)) return "must start with a digit";
+	return invalidInTag.test(version) ? "must make a valid Git tag" : null;
+};
 /** A regular expression that matches the start of a package's tags */
 const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
 /** Reject a name whose tags would also be selected for another package. */
@@ -19883,15 +19898,18 @@ const findTaggedPackage = (packages, tag) => {
 	for (const pkg of packages) {
 		const prefix = releaseTag(pkg, "");
 		const version = tag.slice(prefix.length);
-		if (tag.startsWith(prefix) && /^\d+\.\d+\.\d+\S*$/u.test(version)) return {
+		if (tag.startsWith(prefix) && versionProblem(version) === null) return {
 			pkg,
 			version
 		};
 	}
 	return null;
 };
-/** Whether `tag` is a root package's tag, `v<version>` */
-const isRootTag = (tag) => rootTag.test(tag);
+/**
+* Whether `tag` is a root package's tag, `v<version>`, rather than one of a
+* package with a name such as `v2`
+*/
+const isRootTag = (tag) => tag.startsWith("v") && versionProblem(tag.slice(1)) === null && !/-v\d/u.test(tag);
 /** Checks that `format` names a paths format */
 const parsePathsFormat = (format) => {
 	if (!pathsFormats.includes(format)) throw new Error(`paths-format is ${format}, but must be one of ${pathsFormats.join(", ")}`);
@@ -20020,8 +20038,10 @@ const publishRelease = async ({ octokit, repository }, release) => {
 /** The version in a release pull request's title. Fails when there is none. */
 const parseReleaseTitle = (pkg, title) => {
 	const prefix = releaseTitle(pkg, "");
-	const version = title.startsWith(prefix) ? title.slice(prefix.length) : "";
-	if (!/^\d+\.\d+\.\d+\S*$/u.test(version)) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}"`);
+	if (!title.startsWith(prefix)) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}"`);
+	const version = title.slice(prefix.length);
+	const problem = versionProblem(version);
+	if (problem !== null) throw new Error(`The release pull request title "${title}" doesn't read "${releaseTitle(pkg, "<version>")}": the version ${problem}`);
 	return version;
 };
 /**
@@ -20865,4 +20885,4 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-export { SkipReleaseError, capture, connect, createTag, draftRelease, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, warning };
+export { SkipReleaseError, capture, connect, createTag, draftRelease, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };

@@ -19,7 +19,11 @@ import {
   updateReleasePullRequest
 } from '../release-pull-requests.js'
 import { type Package, readPackages } from '../packages.js'
-import { type ReleaseTaskSettings, runReleaseTask } from '../release-tasks.js'
+import {
+  type ReleaseTaskSettings,
+  readNextVersion,
+  runReleaseTask
+} from '../release-tasks.js'
 import { getInput, info, setFailed, setOutput, warning } from '@actions/core'
 import { isClean, workingTreeChanges } from '../working-tree.js'
 import { checkMise } from '../../shared/mise.js'
@@ -216,9 +220,11 @@ const proposePackage = async (
     return nothing
   }
   await requireCleanCheckout(proposer, pkg)
-  const version = await runReleaseTask(pkg, proposer.settings, {
-    task: proposer.nextVersionTask
-  })
+  const version = await readNextVersion(
+    pkg,
+    proposer.settings,
+    proposer.nextVersionTask
+  )
   if (version === '') {
     info(`${pkg.name}: nothing to release`)
     return nothing

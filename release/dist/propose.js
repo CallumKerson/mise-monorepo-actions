@@ -1,5 +1,5 @@
-import { SkipReleaseError, capture, connect, findPendingRelease, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-7567d21e.js";
-import { readReleaseInputs, runReleaseTask } from "./settings-06e9d2be.js";
+import { SkipReleaseError, capture, connect, findPendingRelease, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-57380e14.js";
+import { readNextVersion, readReleaseInputs, runReleaseTask } from "./settings-06e9d2be.js";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { checkMise } from "./mise-a9397445.js";
@@ -255,7 +255,7 @@ const proposePackage = async (proposer, pkg) => {
 		return nothing;
 	}
 	await requireCleanCheckout(proposer, pkg);
-	const version = await runReleaseTask(pkg, proposer.settings, { task: proposer.nextVersionTask });
+	const version = await readNextVersion(pkg, proposer.settings, proposer.nextVersionTask);
 	if (version === "") {
 		info(`${pkg.name}: nothing to release`);
 		return nothing;

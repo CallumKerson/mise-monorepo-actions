@@ -110,6 +110,21 @@ describe('release/publish', () => {
     ])
   })
 
+  it.each(['v2026.12', 'v5'])('marks root release %s latest', async (tag) => {
+    expect.hasAssertions()
+
+    const github = await createGitHub()
+    github.addRelease({ tagName: tag })
+    await setUpAction('release/publish', { tag, token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(github.repository.releases).toMatchObject([
+      { draft: false, latest: true, tagName: tag }
+    ])
+  })
+
   it('leaves the latest release alone for a tag that only starts like a root tag', async () => {
     expect.hasAssertions()
 

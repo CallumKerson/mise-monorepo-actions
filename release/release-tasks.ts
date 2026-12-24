@@ -7,7 +7,8 @@ import {
   type PathsFormat,
   formatPaths,
   releaseTag,
-  releaseTagPattern
+  releaseTagPattern,
+  versionProblem
 } from './packages.js'
 import { capture } from '../shared/exec.js'
 import path from 'node:path'
@@ -65,5 +66,25 @@ const runReleaseTask = async (
   return stdout.trim()
 }
 
-export { runReleaseTask }
+/**
+ * Runs the package's `task` and returns the version it prints, or an empty
+ * string when there is nothing to release. Fails when it prints anything
+ * else, before that reaches a tag or a pull request.
+ */
+const readNextVersion = async (
+  pkg: Package,
+  settings: ReleaseTaskSettings,
+  task: string
+): Promise<string> => {
+  const version = await runReleaseTask(pkg, settings, { task })
+  const problem = version === '' ? null : versionProblem(version)
+  if (problem !== null) {
+    throw new Error(
+      `${pkg.name}: ${task} printed ${JSON.stringify(version)}, but a version ${problem}. Print only the version, and send logs to stderr.`
+    )
+  }
+  return version
+}
+
+export { readNextVersion, runReleaseTask }
 export type { ReleaseTaskSettings }

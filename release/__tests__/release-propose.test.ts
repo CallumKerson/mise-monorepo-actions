@@ -87,6 +87,48 @@ describe('release/propose', () => {
     expect(github.repository.pullRequests).toStrictEqual(before)
   })
 
+  it('proposes a version that is not SemVer', async () => {
+    expect.hasAssertions()
+
+    const { github } = await webMonorepo('2026.12')
+    await setUpAction('release/propose', {
+      package: 'web',
+      token: 'test-token'
+    })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(action().outputs.version).toBe('2026.12')
+    expect(github.repository.pullRequests).toMatchObject([
+      {
+        body: 'Notes for web-v2026.12\n\n- Fixed a bug',
+        title: 'chore(release): web v2026.12'
+      }
+    ])
+  })
+
+  it('refuses a bad version before preparing or writing anything', async () => {
+    expect.hasAssertions()
+
+    const { github, repo } = await webMonorepo('v1.2.0')
+    await setUpAction('release/propose', {
+      package: 'web',
+      token: 'test-token'
+    })
+
+    await run()
+
+    expect(action().failure).toContain(
+      'web: next-version printed "v1.2.0", but a version must not start with a v'
+    )
+    await expect(
+      readFile(path.join(repo.dir, 'apps/web/VERSION'), 'utf8')
+    ).resolves.toBe('1.1.0\n')
+    expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+    expect(github.repository.pullRequests).toStrictEqual([])
+  })
+
   describe('working tree', () => {
     const expectNoRelease = ({ repository }: FakeGitHub): void => {
       expect([...repository.refs.keys()]).toStrictEqual(['heads/main'])

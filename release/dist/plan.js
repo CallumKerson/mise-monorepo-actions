@@ -1,5 +1,5 @@
-import { connect, findPendingRelease, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-7567d21e.js";
-import { readReleaseInputs, runReleaseTask } from "./settings-06e9d2be.js";
+import { connect, findPendingRelease, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-57380e14.js";
+import { readNextVersion, readReleaseInputs } from "./settings-06e9d2be.js";
 import { checkMise } from "./mise-a9397445.js";
 // release/plan/main.ts
 /**
@@ -15,7 +15,7 @@ const planPackage = async ({ github, settings, task }, pkg) => {
 		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no published release yet`);
 		return [];
 	}
-	const version = await runReleaseTask(pkg, settings, { task });
+	const version = await readNextVersion(pkg, settings, task);
 	if (version === "") {
 		info(`${pkg.name}: nothing to release`);
 		return [];
