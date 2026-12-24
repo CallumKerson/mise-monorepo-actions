@@ -18,7 +18,7 @@ for the full suite. Run one project with `mise run //affected:verify`,
 `mise run //release:verify` or `mise run //shared:verify`. Each `verify` type
 checks its project, everything it imports included, then runs its tests.
 
-CI uses `./affected` to plan one job per affected project on pull requests
+CI uses `$/affected` to plan one job per affected project on pull requests
 and every job on main, so its workflow doubles as an example. A package
 change selects just that package. Changes to the shared library select the
 library and both consumers. A root file change, such as a linter config, a
