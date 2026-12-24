@@ -3,9 +3,8 @@
 GitHub Actions for monorepos that use [mise](https://mise.jdx.dev) tasks and
 its `--affected` project graph.
 
-The examples below pin the latest releases: `affected-v0.2.0` and
-`release-v0.1.1`. See [releases](https://github.com/CallumKerson/mise-monorepo-actions/releases)
-for newer ones.
+The examples below pin the latest [releases](https://github.com/CallumKerson/mise-monorepo-actions/releases).
+Renovate updates them shortly after each one.
 
 ## Working on this repository
 
@@ -79,11 +78,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           version: '2026.12.8'
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/affected@4287b79ef244c3f6387a9073c4312b52e4bdc2f5  # affected-v0.2.0
+        uses: CallumKerson/mise-monorepo-actions/affected@8fedb8192929d94dcf99c4dc42be12f0e5eb8e91  # affected-v0.3.0
         with:
           tasks: test artefacts
           # Optional if this file lists tools no test job needs:
@@ -105,7 +104,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca  # v5.1.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           version: '2026.12.8'
       - name: Run selected tasks
@@ -165,9 +164,8 @@ both paths of renames. When no event base is available, they use the full tree.
 ## Releases
 
 Pin to the full commit SHA of the release you use and add its tag as a
-version comment. These release workflow examples pin `release-v0.1.1`; to
-use another release, swap in the SHA of its `release-v<version>` tag and
-update the comment to match.
+version comment, as these examples do. To use another release, swap in the SHA
+of its `release-v<version>` tag and update the comment to match.
 
 `release/reconcile` tags each merged release pull request and drafts its
 release, `release/plan` lists the packages with something to release, and
@@ -263,6 +261,11 @@ App's token: then the release pull request runs your CI, and each tag starts
 any workflow that runs on tags. The App needs read and write access to contents
 and pull requests.
 
+`release/plan` changes nothing on GitHub, but its token still needs write access
+to contents. GitHub lists draft releases only to tokens that can push, and
+without them plan proposes the next version of a package whose draft is still
+waiting to be published.
+
 ```yaml
 on:
   push:
@@ -275,28 +278,30 @@ jobs:
       releases: ${{ steps.reconcile.outputs.releases }}
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       - id: reconcile
-        uses: CallumKerson/mise-monorepo-actions/release/reconcile@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+        uses: CallumKerson/mise-monorepo-actions/release/reconcile@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           token: ${{ steps.app-token.outputs.token }}
 
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # GitHub hides draft releases from read-only tokens
     outputs:
       releases: ${{ steps.plan.outputs.releases }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/release/plan@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+        uses: CallumKerson/mise-monorepo-actions/release/plan@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           token: ${{ github.token }}
 
@@ -313,15 +318,15 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.releases) }}
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
-      - uses: jdx/mise-action@v5
-      - uses: CallumKerson/mise-monorepo-actions/release/propose@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
+      - uses: CallumKerson/mise-monorepo-actions/release/propose@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.app-token.outputs.token }}
@@ -361,20 +366,19 @@ default `Revert "..."` message isn't a conventional commit, so it's left out.
 
 In the root mise config, add the following templates. These use mise's
 experimental task templates and fetch the script and its config from the
-same release. Replace `release-v0.3.0` in both URLs with the released tag you
-want to use.
+same release. To use another release, change the tag in both URLs.
 
 ```toml
 [settings]
 experimental = true
 
 [task_templates.release-next-version]
-file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.3.0"
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.4.0"
 tools = { git-cliff = "2.14.2" }
 env = { RELEASE_TASK = "next-version" }
 
 [task_templates.release-prepare]
-file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.3.0"
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.4.0"
 tools = { git-cliff = "2.14.2" }
 env = { RELEASE_TASK = "prepare-release" }
 ```
@@ -513,10 +517,10 @@ when `release/reconcile` lists the package:
         run: >-
           jq -r '.[] | select(.package == "web") | "tag=\(.tag)"'
           <<< "$RELEASES" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ steps.tag.outputs.tag }}
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       - run: mise run //apps/web:build
       # Upload and sign the assets here
 
@@ -528,11 +532,11 @@ when `release/reconcile` lists the package:
     runs-on: ubuntu-latest
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           tag: ${{ needs.attach-web-assets.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -580,10 +584,10 @@ jobs:
   attach-assets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.tag }}
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       - env:
           PACKAGE: ${{ inputs.package }}
         run: mise run "//apps/$PACKAGE:build"
@@ -595,11 +599,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag: ${{ inputs.tag }}
@@ -642,10 +646,10 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
       matrix:
         include: ${{ fromJSON(needs.reconcile.outputs.releases) }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ matrix.tag }}
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       # Build, upload and sign the assets of ${{ matrix.package }} here
 
   publish:
@@ -660,11 +664,11 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
         include: ${{ fromJSON(needs.reconcile.outputs.releases) }}
     steps:
       - id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           tag: ${{ matrix.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -701,14 +705,14 @@ jobs:
   comment:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
         with:
           # Only mise itself is needed, so there's nothing to cache, and a
           # release run needn't trust the default branch's cache
           install: false
           cache: false
-      - uses: CallumKerson/mise-monorepo-actions/release/comment@deb51aa3bd032bd16c15f712f9c267207e6fa0c7  # release-v0.1.1
+      - uses: CallumKerson/mise-monorepo-actions/release/comment@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
         with:
           tag: ${{ github.event.release.tag_name }}
           token: ${{ github.token }}

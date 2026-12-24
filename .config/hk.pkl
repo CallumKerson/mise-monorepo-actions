@@ -39,6 +39,11 @@ steps {
     check = "oxlint -c .config/oxlintrc.jsonc --deny-warnings {{ files }}"
     fix = "oxlint -c .config/oxlintrc.jsonc --deny-warnings --fix {{ files }}"
   }
+  // Checks the README's examples against the releases they pin
+  ["readme_pins"] {
+    glob = "README.md"
+    check = "pnpm exec node .config/hk/readme-pins.ts"
+  }
   ["rumdl"] = Builtins.rumdl
   ["ryl"] = Builtins.ryl
   ["shellcheck"] = Builtins.shellcheck

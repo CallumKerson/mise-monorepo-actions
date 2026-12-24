@@ -24,6 +24,7 @@
     "release",
     "shared",
     "__tests__",
+    ".config/hk/*.ts",
     ".config/vitest.config.ts",
     "tsdown.config.ts"
   ]
