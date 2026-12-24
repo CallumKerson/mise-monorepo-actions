@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.4.0
+
+### Breaking changes
+
+- order release notes and leave out build dependencies (#144)
+
 ## release-v0.3.0
 
 ### Dependencies
