@@ -38,7 +38,7 @@ jobs:
           # trust main's cache
           install: false
           cache: false
-      - uses: ./release/comment
+      - uses: $/release/comment
         with:
           tag: ${{ github.event.release.tag_name }}
           token: ${{ github.token }}

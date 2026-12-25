@@ -61,7 +61,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: read
       - id: reconcile
-        uses: ./release/reconcile
+        uses: $/release/reconcile
         with:
           token: ${{ steps.app-token.outputs.token }}
 
@@ -90,7 +90,7 @@ jobs:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
-      - uses: ./release/publish
+      - uses: $/release/publish
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag: ${{ matrix.tag }}
@@ -122,7 +122,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: read
       - id: plan
-        uses: ./release/plan
+        uses: $/release/plan
         with:
           token: ${{ steps.app-token.outputs.token }}
           paths-format: json  # RELEASE_EXTRA_PATHS is JSON
@@ -157,7 +157,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - uses: ./release/propose
+      - uses: $/release/propose
         with:
           token: ${{ steps.app-token.outputs.token }}
           package: ${{ matrix.package }}

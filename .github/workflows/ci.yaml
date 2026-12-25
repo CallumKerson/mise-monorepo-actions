@@ -1,6 +1,6 @@
 # Pull request pipeline, which runs this repository's own affected action.
 #
-# - plan: which projects the change affects, from the merge base (./affected).
+# - plan: which projects the change affects, from the merge base ($/affected).
 # - lint: hk's checks on the files changed since the merge base.
 # - test: one job per affected project, running its `verify` task. A package's
 #   type checks and tests it; the root's runs hk on every file.
@@ -49,7 +49,7 @@ jobs:
         with:
           install: false
       - id: plan
-        uses: ./affected
+        uses: $/affected
         with:
           tasks: verify
 
