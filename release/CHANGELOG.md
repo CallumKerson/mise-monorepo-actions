@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.7.0
+
+### Features
+
+- name the failing package in errors (#162)
+
 ## release-v0.6.0
 
 ### Features
