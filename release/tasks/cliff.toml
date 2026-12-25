@@ -2,13 +2,20 @@
 # The default prepare-release task renders this twice: for CHANGELOG.md with
 # RELEASE_OUTPUT=changelog, and for the release notes with
 # RELEASE_OUTPUT=notes. Only the changelog needs a heading, as the pull
-# request's and release's titles name the version.
+# request's and release's titles name the version. It links to the release,
+# which exists once it's published. A commit's scope is left
+# out where it adds nothing: the package's own name, and `deps`, which has its
+# own section.
 body = """
-{% if get_env(name="RELEASE_OUTPUT", default="changelog") == "changelog" %}## {{ version }}
+{% if get_env(name="RELEASE_OUTPUT", default="changelog") == "changelog" %}\
+{% set url = get_env(name="RELEASE_URL", default="") %}\
+## {% if url %}[{{ version }}]({{ url }}){% else %}{{ version }}{% endif %}
 {% endif %}{% for group, entries in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in entries %}
-- {{ commit.message | split(pat="\n") | first | trim }}
+- {% if commit.scope and commit.scope != "deps" and commit.scope != get_env(name="RELEASE_NAME", default="") %}\
+**{{ commit.scope }}:** {% endif %}\
+{{ commit.message | split(pat="\n") | first | trim }}
 {%- endfor %}
 {% endfor %}
 """
