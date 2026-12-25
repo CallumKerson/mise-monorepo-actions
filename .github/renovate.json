@@ -5,9 +5,9 @@
       "customType": "regex",
       "datasourceTemplate": "github-tags",
       "depNameTemplate": "CallumKerson/mise-monorepo-actions",
-      "description": "The README's default git-cliff tasks fetch their script from a release tag, which no manager reads",
+      "description": "The docs' default git-cliff tasks fetch their script from a release tag, which no manager reads",
       "managerFilePatterns": [
-        "/^README\\.md$/"
+        "/^(README|docs/.+)\\.md$/"
       ],
       "matchStrings": [
         "mise-monorepo-actions\\.git//[^?\\s]+\\?ref=(?<currentValue>release-v\\d+\\.\\d+\\.\\d+)"
@@ -22,10 +22,10 @@
   ],
   "github-actions": {
     "description": [
-      "The README's workflow examples pin actions too"
+      "The docs' workflow examples pin actions too"
     ],
     "managerFilePatterns": [
-      "/^README\\.md$/"
+      "/^(README|docs/.+)\\.md$/"
     ]
   },
   "packageRules": [
@@ -38,19 +38,21 @@
       ]
     },
     {
-      "description": "The README's examples are documentation, so updating them must not cut a release",
+      "description": "The docs' examples are documentation, so updating them must not cut a release",
       "matchFileNames": [
-        "README.md"
+        "README.md",
+        "docs/**"
       ],
       "semanticCommitType": "docs"
     },
     {
       "automerge": true,
-      "description": "Move the README's examples to each release of this repo straight away, breaking ones too: hk's readme_pins step fails CI when an example no longer works. The versioning is the shared preset's, which only covers the github-actions manager",
+      "description": "Move the docs' examples to each release of this repo straight away, breaking ones too: hk's doc_pins step fails CI when an example no longer works. The versioning is the shared preset's, which only covers the github-actions manager",
       "extractVersion": "^(?<version>.+)$",
-      "groupName": "README release pins",
+      "groupName": "docs release pins",
       "matchFileNames": [
-        "README.md"
+        "README.md",
+        "docs/**"
       ],
       "matchPackageNames": [
         "CallumKerson/mise-monorepo-actions"
