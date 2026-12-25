@@ -114,6 +114,22 @@ const versionProblem = (version: string): string | null => {
   return invalidInTag.test(version) ? 'must make a valid Git tag' : null
 }
 
+/**
+ * Does `work` for the package, naming the package in any error, so the log
+ * says which one to fix
+ */
+const forPackage = async <Result>(
+  pkg: Package,
+  work: () => Promise<Result>
+): Promise<Result> => {
+  try {
+    return await work()
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(`${pkg.name}: ${message}`, { cause: error })
+  }
+}
+
 /** A regular expression that matches the start of a package's tags */
 const releaseTagPattern = (pkg: Package): string =>
   pkg.isRoot
@@ -225,6 +241,7 @@ const formatPaths = (pkg: Package, format: PathsFormat): string => {
 
 export {
   findTaggedPackage,
+  forPackage,
   formatPaths,
   isRootTag,
   parsePathsFormat,

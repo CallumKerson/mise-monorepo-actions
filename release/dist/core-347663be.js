@@ -19953,6 +19953,18 @@ const versionProblem = (version) => {
 	if (!/^\d/u.test(version)) return "must start with a digit";
 	return invalidInTag.test(version) ? "must make a valid Git tag" : null;
 };
+/**
+* Does `work` for the package, naming the package in any error, so the log
+* says which one to fix
+*/
+const forPackage = async (pkg, work) => {
+	try {
+		return await work();
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		throw new Error(`${pkg.name}: ${message}`, { cause: error });
+	}
+};
 /** A regular expression that matches the start of a package's tags */
 const releaseTagPattern = (pkg) => pkg.isRoot ? rootTagPattern : `^${pkg.name.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)}-v[0-9]`;
 /** Reject a name whose tags would also be selected for another package. */
@@ -20200,7 +20212,7 @@ const checkReleaseCommit = async ({ octokit, repository }, pkg, { pullRequest, v
 	});
 	const [subject = ""] = data.message.split("\n");
 	const committed = releasedVersion(pkg, subject);
-	if (committed !== null && committed !== version) throw new Error(`${pkg.name}: release pull request #${pullRequest.number}'s title says ${version}, but its release commit holds ${committed}. Change its title to "${releaseTitle(pkg, committed)}", correct its description, which becomes the release notes, then run this again.`);
+	if (committed !== null && committed !== version) throw new Error(`Release pull request #${pullRequest.number}'s title says ${version}, but its release commit holds ${committed}. Change its title to "${releaseTitle(pkg, committed)}", correct its description, which becomes the release notes, then run this again.`);
 };
 /**
 * The tag of the package's release before its release of `version`: that of
@@ -21012,4 +21024,4 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-export { SkipReleaseError, capture, checkReleaseCommit, connect, createTag, draftRelease, enableAutoMerge, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };
+export { SkipReleaseError, capture, checkReleaseCommit, connect, createTag, draftRelease, enableAutoMerge, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, forPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };

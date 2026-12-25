@@ -80,7 +80,7 @@ const readNextVersion = async (
   const problem = version === '' ? null : versionProblem(version)
   if (problem !== null) {
     throw new Error(
-      `${pkg.name}: ${task} printed ${JSON.stringify(version)}, but a version ${problem}. Print only the version, and send logs to stderr.`
+      `${task} printed ${JSON.stringify(version)}, but a version ${problem}. Print only the version, and send logs to stderr.`
     )
   }
   return version

@@ -1,4 +1,4 @@
-import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern, versionProblem } from "./core-141d6cac.js";
+import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern, versionProblem } from "./core-347663be.js";
 import path from "node:path";
 // release/release-tasks.ts
 /**
@@ -45,7 +45,7 @@ const runReleaseTask = async (pkg, settings, { task, version = "" }) => {
 const readNextVersion = async (pkg, settings, task) => {
 	const version = await runReleaseTask(pkg, settings, { task });
 	const problem = version === "" ? null : versionProblem(version);
-	if (problem !== null) throw new Error(`${pkg.name}: ${task} printed ${JSON.stringify(version)}, but a version ${problem}. Print only the version, and send logs to stderr.`);
+	if (problem !== null) throw new Error(`${task} printed ${JSON.stringify(version)}, but a version ${problem}. Print only the version, and send logs to stderr.`);
 	return version;
 };
 // release/settings.ts

@@ -169,11 +169,19 @@ of its `release-v<version>` tag and update the comment to match.
 
 `release/reconcile` tags each merged release pull request and drafts its
 release, `release/plan` lists the packages with something to release, and
-`release/propose` opens one package's release pull request, so run it over
-that list as a matrix: one job per package, so a failure in one doesn't stop
-the others. `release/reconcile` and `release/plan` can run side by side: plan
-skips any package whose latest merged release isn't published yet, whether
-reconcile has drafted it or not.
+`release/propose` opens one package's release pull request, so run it over that
+list as a matrix, with one job per package. `release/reconcile` and
+`release/plan` can run side by side: plan skips any package whose latest merged
+release isn't published yet, whether reconcile has drafted it or not.
+
+`release/propose` and `release/publish` each take one package, so in a matrix
+with `fail-fast: false` one package's failure doesn't stop the others.
+`release/plan` and `release/reconcile` check every package in one job, and
+stop at the first that fails. They then set no `releases` output, so GitHub
+skips the jobs that need them, for every package. The error names the package,
+and the task if one failed. Fix the cause and rerun the workflow: both check
+every package again, and `release/reconcile` keeps the drafts it already made
+and lists them with the new ones.
 
 Only pull requests from `release/<name>` into the repository's default
 branch count towards drafts and pending releases. If an open pull request

@@ -112,7 +112,7 @@ const checkReleaseCommit = async (
   const committed = releasedVersion(pkg, subject)
   if (committed !== null && committed !== version) {
     throw new Error(
-      `${pkg.name}: release pull request #${pullRequest.number}'s title says ${version}, but its release commit holds ${committed}. Change its title to "${releaseTitle(pkg, committed)}", correct its description, which becomes the release notes, then run this again.`
+      `Release pull request #${pullRequest.number}'s title says ${version}, but its release commit holds ${committed}. Change its title to "${releaseTitle(pkg, committed)}", correct its description, which becomes the release notes, then run this again.`
     )
   }
 }

@@ -1,4 +1,4 @@
-import { connect, findPendingRelease, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-141d6cac.js";
+import { connect, findPendingRelease, forPackage, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-347663be.js";
 import { readNextVersion, readReleaseInputs } from "./settings-06e9d2be.js";
 import { checkMise } from "./mise-a9397445.js";
 // release/plan/main.ts
@@ -47,7 +47,7 @@ const plan = async (dir) => {
 		task: inputs.nextVersionTask
 	};
 	const planned = [];
-	for (const pkg of packages) planned.push(...await planPackage(planner, pkg));
+	for (const pkg of packages) planned.push(...await forPackage(pkg, async () => planPackage(planner, pkg)));
 	setOutput("releases", planned);
 };
 const run = async () => {

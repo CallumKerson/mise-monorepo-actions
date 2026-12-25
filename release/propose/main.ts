@@ -22,7 +22,7 @@ import {
   releaseBaseHead,
   updateReleasePullRequest
 } from '../release-pull-requests.js'
-import { type Package, readPackages } from '../packages.js'
+import { type Package, forPackage, readPackages } from '../packages.js'
 import {
   type ReleaseTaskSettings,
   readNextVersion,
@@ -90,13 +90,13 @@ const findPackage = (packages: Package[], name: string): Package => {
 }
 
 /** Protect local edits before each task and keep next-version output out of the release */
-const requireCleanCheckout = async (
-  { settings, nextVersionTask }: Proposer,
-  pkg: Package
-): Promise<void> => {
+const requireCleanCheckout = async ({
+  settings,
+  nextVersionTask
+}: Proposer): Promise<void> => {
   if (!(await isClean(settings.dir))) {
     throw new Error(
-      `${pkg.name}: run release/propose in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`
+      `Run release/propose in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`
     )
   }
 }
@@ -247,7 +247,7 @@ const proposeRelease = async (
     )
     return { operation: 'skipped', pullRequest: null, version }
   }
-  await requireCleanCheckout(proposer, pkg)
+  await requireCleanCheckout(proposer)
   const release = await writeRelease(proposer, pkg, { base, version })
   const open = await openPullRequest(github, pkg, release.base.branch)
   return open === null
@@ -270,7 +270,7 @@ const proposePackage = async (
     )
     return nothing
   }
-  await requireCleanCheckout(proposer, pkg)
+  await requireCleanCheckout(proposer)
   const version = await readNextVersion(
     pkg,
     proposer.settings,
@@ -313,7 +313,8 @@ const propose = async (dir: string): Promise<void> => {
       repositoryUrl: github.repository.url
     }
   }
-  setOutputs(await proposePackage(proposer, findPackage(packages, name)))
+  const pkg = findPackage(packages, name)
+  setOutputs(await forPackage(pkg, async () => proposePackage(proposer, pkg)))
 }
 
 const run = async (): Promise<void> => {
