@@ -18,7 +18,7 @@
     "github>CallumKerson/renovate-config#v1.5.0"
   ],
   "gitIgnoredAuthors": [
-    "337474389+callumkerson-release[bot]@users.noreply.github.com"
+    "373438332+callumkerson-dist[bot]@users.noreply.github.com"
   ],
   "github-actions": {
     "description": [
