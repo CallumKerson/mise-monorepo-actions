@@ -16,6 +16,7 @@ export {
   openPullRequest
 } from './github/pull-requests.js'
 export {
+  enableAutoMerge,
   holdsRelease,
   openReleasePullRequest,
   updateReleasePullRequest
@@ -31,6 +32,7 @@ export type {
   BranchHead,
   GitHub,
   MergedRelease,
+  NewPullRequest,
   OpenPullRequest,
   ProposedRelease,
   PullRequest,

@@ -5,11 +5,13 @@
 import {
   type BranchHead,
   type GitHub,
+  type NewPullRequest,
   type OpenPullRequest,
   type ProposedRelease,
   type PullRequest,
   SkipReleaseError,
   connect,
+  enableAutoMerge,
   findPendingRelease,
   holdsRelease,
   isInMergeQueue,
@@ -41,8 +43,14 @@ interface Outcome {
   pullRequest: PullRequest | null
 }
 
+const mergeMethods = ['merge', 'rebase', 'squash'] as const
+
+type MergeMethod = (typeof mergeMethods)[number]
+
 /** What proposing a package's release needs */
 interface Proposer {
+  /** How a new release pull request merges itself, or null to leave it to you */
+  autoMerge: MergeMethod | null
   github: GitHub
   settings: ReleaseTaskSettings
   nextVersionTask: string
@@ -53,6 +61,18 @@ const nothing: Outcome = {
   operation: 'unchanged',
   pullRequest: null,
   version: ''
+}
+
+/** The `auto-merge` input, or null when it is empty. Fails on a bad one. */
+const readAutoMerge = (): MergeMethod | null => {
+  const input = getInput('auto-merge')
+  const method = mergeMethods.find((known) => known === input) ?? null
+  if (input !== '' && method === null) {
+    throw new Error(
+      `auto-merge is ${input}, but must be empty or one of ${mergeMethods.join(', ')}`
+    )
+  }
+  return method
 }
 
 /** The package named `name`. Fails, naming the packages, when there is none */
@@ -110,18 +130,42 @@ const skipWrite = (
 }
 
 /**
+ * Turns on auto-merge for the new release pull request, if asked to. Only
+ * warns when GitHub refuses, as the pull request can still be merged by hand.
+ */
+const autoMergeRelease = async (
+  { autoMerge, github }: Proposer,
+  pkg: Package,
+  created: NewPullRequest
+): Promise<void> => {
+  if (autoMerge === null) {
+    return
+  }
+  try {
+    await enableAutoMerge(github, created, autoMerge)
+    info(`${pkg.name}: turned on auto-merge for #${created.number}`)
+  } catch (error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error)
+    warning(
+      `${pkg.name}: could not turn on auto-merge for pull request #${created.number}, so turn it on or merge it by hand: ${reason}`
+    )
+  }
+}
+
+/**
  * Opens the package's release pull request for `release`. Skips it when
  * GitHub refuses to reset a release branch left from an earlier release.
  */
 const openRelease = async (
-  github: GitHub,
+  proposer: Proposer,
   pkg: Package,
   release: ProposedRelease
 ): Promise<Outcome> => {
   const { version } = release
   try {
-    const created = await openReleasePullRequest(github, pkg, release)
+    const created = await openReleasePullRequest(proposer.github, pkg, release)
     info(`${pkg.name}: opened pull request #${created.number} for ${version}`)
+    await autoMergeRelease(proposer, pkg, created)
     return { operation: 'created', pullRequest: created, version }
   } catch (error: unknown) {
     return skipWrite(pkg, error, { pullRequest: null, version })
@@ -200,7 +244,7 @@ const proposeRelease = async (
   const release = await writeRelease(proposer, pkg, { base, version })
   const open = await openPullRequest(github, pkg, release.base.branch)
   return open === null
-    ? openRelease(github, pkg, release)
+    ? openRelease(proposer, pkg, release)
     : revisitRelease(github, pkg, { open, release })
 }
 
@@ -243,6 +287,7 @@ const setOutputs = ({ operation, pullRequest, version }: Outcome): void => {
 const propose = async (dir: string): Promise<void> => {
   await checkMise(dir)
   const inputs = readReleaseInputs()
+  const autoMerge = readAutoMerge()
   const name = getInput('package', { required: true })
   const github = connect(inputs.token)
   const packages = readPackages(await readWorkspace(dir), {
@@ -251,6 +296,7 @@ const propose = async (dir: string): Promise<void> => {
     repositoryName: github.repository.name
   })
   const proposer = {
+    autoMerge,
     github,
     nextVersionTask: inputs.nextVersionTask,
     prepareReleaseTask: inputs.prepareReleaseTask,

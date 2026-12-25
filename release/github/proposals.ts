@@ -1,6 +1,7 @@
 import {
   type BranchHead,
   type GitHub,
+  type NewPullRequest,
   type ProposedRelease,
   type PullRequest,
   SkipReleaseError,
@@ -337,7 +338,7 @@ const openReleasePullRequest = async (
   github: GitHub,
   pkg: Package,
   release: ProposedRelease
-): Promise<PullRequest> => {
+): Promise<NewPullRequest> => {
   const { base, headSha, title } = await commitRelease(github, pkg, release)
   const { data } = await github.octokit.rest.pulls.create({
     base: base.branch,
@@ -351,10 +352,35 @@ const openReleasePullRequest = async (
     body: release.body,
     headSha,
     mergeCommitSha: '',
+    nodeId: data.node_id,
     number: data.number,
     title,
     url: data.html_url
   }
+}
+
+const enableAutoMergeMutation = `
+mutation EnableAutoMerge($id: ID!, $head: GitObjectID!, $mergeMethod: PullRequestMergeMethod!) {
+  enablePullRequestAutoMerge(
+    input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: $mergeMethod }
+  ) { clientMutationId }
+}`
+
+/**
+ * Turns on auto-merge for the pull request with `method`, such as `squash`.
+ * Fails when its head has moved, or when the repository doesn't allow
+ * auto-merge or has nothing for the pull request to wait for.
+ */
+const enableAutoMerge = async (
+  { octokit }: GitHub,
+  pullRequest: NewPullRequest,
+  method: string
+): Promise<void> => {
+  await octokit.graphql(enableAutoMergeMutation, {
+    head: pullRequest.headSha,
+    id: pullRequest.nodeId,
+    mergeMethod: method.toUpperCase()
+  })
 }
 
 /**
@@ -381,4 +407,9 @@ const updateReleasePullRequest = async (
   return { ...pullRequest, body: release.body, headSha, title }
 }
 
-export { holdsRelease, openReleasePullRequest, updateReleasePullRequest }
+export {
+  enableAutoMerge,
+  holdsRelease,
+  openReleasePullRequest,
+  updateReleasePullRequest
+}

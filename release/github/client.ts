@@ -36,6 +36,12 @@ interface PullRequest {
   headSha: string
 }
 
+/** A pull request the action has just opened */
+interface NewPullRequest extends PullRequest {
+  /** Its GraphQL ID */
+  nodeId: string
+}
+
 interface OpenPullRequest extends PullRequest {
   base: string
 }
@@ -148,6 +154,7 @@ export type {
   BranchHead,
   GitHub,
   MergedRelease,
+  NewPullRequest,
   OpenPullRequest,
   PendingRelease,
   ProposedRelease,

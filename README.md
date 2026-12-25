@@ -260,10 +260,20 @@ classic branch protection. It leaves a pull request in a merge queue alone,
 and skips one whose branch GitHub refuses to reset, such as under a ruleset,
 each with a warning: the next push to the default branch retries it.
 
+To release without merging by hand, set the `auto-merge` input of
+`release/propose` to `squash`, `merge` or `rebase`. It turns on GitHub's
+auto-merge as it opens the pull request, which then merges once it meets the
+default branch's requirements. The repository must allow auto-merge, and must
+require at least one check or review, as GitHub refuses auto-merge when there
+is nothing to wait for. If GitHub refuses, the action warns and leaves the pull
+request open. It never turns auto-merge on for a pull request that is already
+open, so to hold a release, turn auto-merge off on its pull request.
+
 Pull requests, pushes and tags made with the workflow's own `GITHUB_TOKEN`
 start no workflows, so give `release/reconcile` and `release/propose` a GitHub
-App's token: then the release pull request runs your CI, and each tag starts
-any workflow that runs on tags. The App needs read and write access to contents
+App's token: then the release pull request runs your CI, its auto-merge
+starts the workflows that run on the default branch, and each tag starts any
+workflow that runs on tags. The App needs read and write access to contents
 and pull requests.
 
 `release/plan` changes nothing on GitHub, but its token still needs write access

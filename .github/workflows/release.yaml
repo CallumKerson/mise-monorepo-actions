@@ -6,7 +6,8 @@
 # - publish: publish each draft. Nothing builds assets, so it needs no wait.
 # - plan: list the packages with unreleased changes. It skips a package whose
 #   latest release isn't published yet, so it needn't wait for reconcile.
-# - propose: open or update each package's release pull request.
+# - propose: open or update each package's release pull request, which merges
+#   itself once CI passes. To hold a release, turn off its auto-merge.
 #
 # Every job uses the release GitHub App's token, not GITHUB_TOKEN, whose tags
 # and pull requests start no workflows. Its key is in the `release` environment,
@@ -163,4 +164,5 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
           package: ${{ matrix.package }}
+          auto-merge: squash
           paths-format: json

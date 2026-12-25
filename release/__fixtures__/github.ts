@@ -40,6 +40,8 @@ interface FakePullRequest {
   mergeCommitSha: string | null
   /** Whether it is in the base branch's merge queue */
   inMergeQueue: boolean
+  /** The merge method auto-merge will use, such as `SQUASH`, or null when off */
+  autoMerge: string | null
   /** The bodies of its comments, oldest first */
   comments: string[]
 }
@@ -116,6 +118,8 @@ interface FakeRepository {
    * before they merge, or null when the plan has no rulesets
    */
   requiresUpToDate: boolean | null
+  /** Whether the repository's settings allow auto-merge */
+  allowsAutoMerge: boolean
   /** A response injected before a release branch ref update. */
   refUpdateFailure?: {
     status: number
@@ -204,6 +208,9 @@ const blobSha = (contents: string): string => {
     .digest('hex')
 }
 
+/** The pull request's GraphQL ID */
+const nodeId = ({ number }: FakePullRequest): string => `PR_${number}`
+
 const pullRequestJson = (
   repository: FakeRepository,
   pullRequest: FakePullRequest
@@ -221,6 +228,7 @@ const pullRequestJson = (
   html_url: `https://github.com/${repository.owner}/${repository.name}/pull/${pullRequest.number}`,
   merge_commit_sha: pullRequest.mergeCommitSha,
   merged_at: pullRequest.mergedAt,
+  node_id: nodeId(pullRequest),
   number: pullRequest.number,
   state: pullRequest.state,
   title: pullRequest.title
@@ -349,6 +357,7 @@ const createPullRequest: Handler = (repository, { body }) => {
     return failure(422, `A pull request already exists for ${head}`)
   }
   const created: FakePullRequest = {
+    autoMerge: null,
     base,
     body: text,
     comments: [],
@@ -779,6 +788,37 @@ const mergeQueue = (
       }
 }
 
+/**
+ * The EnableAutoMerge mutation: turns on auto-merge for a pull request whose
+ * head is still `head`, when the repository allows it
+ */
+const enableAutoMerge = (
+  repository: FakeRepository,
+  { head, id, mergeMethod }: Record<string, unknown>
+): Reply => {
+  const found = repository.pullRequests.find(
+    (pullRequest) => nodeId(pullRequest) === id
+  )
+  if (found === undefined) {
+    return graphqlErrors(
+      `Could not resolve to a node with the global id of '${String(id)}'`
+    )
+  }
+  if (!repository.allowsAutoMerge) {
+    return graphqlErrors(
+      'Pull request Auto merge is not allowed for this repository'
+    )
+  }
+  if (head !== repository.refs.get(`heads/${found.head}`)) {
+    return graphqlErrors('Head branch was modified. Review and try again.')
+  }
+  found.autoMerge = String(mergeMethod)
+  return {
+    json: { data: { enablePullRequestAutoMerge: { clientMutationId: null } } },
+    status: 200
+  }
+}
+
 /** GraphQL's page size, as the actions ask for it */
 const graphqlPageSize = 100
 
@@ -900,6 +940,8 @@ const operations: Record<
   string,
   (repository: FakeRepository, variables: Record<string, unknown>) => Reply
 > = {
+  EnableAutoMerge: (repository, variables) =>
+    enableAutoMerge(repository, variables),
   MergeQueue: (repository, variables) => mergeQueue(repository, variables),
   ReleaseCommits: (repository, variables) =>
     releaseCommits(repository, variables),
@@ -1006,6 +1048,7 @@ const createGitHub = async ({
   token?: string
 } = {}): Promise<FakeGitHub> => {
   const repository: FakeRepository = {
+    allowsAutoMerge: true,
     blobs: new Map(),
     commits: new Map(),
     defaultBranch: 'main',
@@ -1055,6 +1098,7 @@ const createGitHub = async ({
   ) => {
     const mergedAt = pullRequest.mergedAt ?? (merged ? nextMergeTime() : null)
     const added: FakePullRequest = {
+      autoMerge: null,
       base: repository.defaultBranch,
       body: '',
       comments: [],

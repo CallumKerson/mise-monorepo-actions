@@ -20397,10 +20397,29 @@ const openReleasePullRequest = async (github, pkg, release) => {
 		body: release.body,
 		headSha,
 		mergeCommitSha: "",
+		nodeId: data.node_id,
 		number: data.number,
 		title,
 		url: data.html_url
 	};
+};
+const enableAutoMergeMutation = `
+mutation EnableAutoMerge($id: ID!, $head: GitObjectID!, $mergeMethod: PullRequestMergeMethod!) {
+  enablePullRequestAutoMerge(
+    input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: $mergeMethod }
+  ) { clientMutationId }
+}`;
+/**
+* Turns on auto-merge for the pull request with `method`, such as `squash`.
+* Fails when its head has moved, or when the repository doesn't allow
+* auto-merge or has nothing for the pull request to wait for.
+*/
+const enableAutoMerge = async ({ octokit }, pullRequest, method) => {
+	await octokit.graphql(enableAutoMergeMutation, {
+		head: pullRequest.headSha,
+		id: pullRequest.nodeId,
+		mergeMethod: method.toUpperCase()
+	});
 };
 /**
 * Updates the open release pull request to hold `release`: commits the
@@ -20938,4 +20957,4 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-export { SkipReleaseError, capture, checkReleaseCommit, connect, createTag, draftRelease, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };
+export { SkipReleaseError, capture, checkReleaseCommit, connect, createTag, draftRelease, enableAutoMerge, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };

@@ -484,6 +484,114 @@ describe('release/propose', () => {
     })
   })
 
+  describe('auto-merge', () => {
+    const inputs = { package: 'web', token: 'test-token' }
+
+    it.each(['merge', 'rebase', 'squash'])(
+      'turns it on with the %s method when it opens the pull request',
+      async (method) => {
+        expect.hasAssertions()
+
+        const { github } = await webMonorepo()
+        await setUpAction('release/propose', {
+          ...inputs,
+          'auto-merge': method
+        })
+
+        await run()
+
+        expect(action().failure).toBeUndefined()
+        expect(action().outputs.operation).toBe('created')
+        expect(github.repository.pullRequests).toMatchObject([
+          { autoMerge: method.toUpperCase() }
+        ])
+      }
+    )
+
+    it('stays off unless asked for', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      await setUpAction('release/propose', inputs)
+
+      await run()
+
+      expect(action().outputs.operation).toBe('created')
+      expect(github.repository.pullRequests).toMatchObject([
+        { autoMerge: null }
+      ])
+    })
+
+    it('stays off on a later update when someone turned it off to hold the release', async () => {
+      expect.hasAssertions()
+
+      const { github, repo } = await webMonorepo()
+      const withAutoMerge = { ...inputs, 'auto-merge': 'squash' }
+      await setUpAction('release/propose', withAutoMerge)
+      await run()
+      await repo.git('reset', '--hard', '--quiet')
+      const [opened] = github.repository.pullRequests
+      if (opened) {
+        opened.autoMerge = null
+      }
+      github.repository.refs.set(
+        'heads/main',
+        await repo.commit({ 'apps/web/mise.toml': preparingTasks('1.3.0') })
+      )
+      await setUpAction('release/propose', withAutoMerge)
+
+      await run()
+
+      expect(action().outputs.operation).toBe('updated')
+      expect(github.repository.pullRequests).toMatchObject([
+        { autoMerge: null, title: 'chore(release): web v1.3.0' }
+      ])
+    })
+
+    it('leaves the pull request open, with a warning, when GitHub refuses', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      github.repository.allowsAutoMerge = false
+      await setUpAction('release/propose', {
+        ...inputs,
+        'auto-merge': 'squash'
+      })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(action().outputs).toMatchObject({
+        operation: 'created',
+        'pull-request-number': '1'
+      })
+      expect(github.repository.pullRequests).toMatchObject([
+        { autoMerge: null, state: 'open' }
+      ])
+      expect(logged('warning').join('\n')).toContain(
+        'web: could not turn on auto-merge for pull request #1'
+      )
+      expect(logged('warning').join('\n')).toContain(
+        'Auto merge is not allowed for this repository'
+      )
+    })
+
+    it('refuses an unknown method before writing anything', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      await setUpAction('release/propose', { ...inputs, 'auto-merge': 'true' })
+
+      await run()
+
+      expect(action().failure).toContain(
+        'auto-merge is true, but must be empty or one of merge, rebase, squash'
+      )
+      expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
+      expect(github.repository.pullRequests).toStrictEqual([])
+    })
+  })
+
   describe('with an open release pull request', () => {
     it.each([
       'push',
