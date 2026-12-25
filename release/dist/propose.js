@@ -1,4 +1,4 @@
-import { SkipReleaseError, capture, connect, enableAutoMerge, findPendingRelease, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-141d6cac.js";
+import { SkipReleaseError, capture, connect, enableAutoMerge, findPendingRelease, forPackage, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-347663be.js";
 import { readNextVersion, readReleaseInputs, runReleaseTask } from "./settings-06e9d2be.js";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
@@ -122,8 +122,8 @@ const findPackage = (packages, name) => {
 	return found;
 };
 /** Protect local edits before each task and keep next-version output out of the release */
-const requireCleanCheckout = async ({ settings, nextVersionTask }, pkg) => {
-	if (!await isClean(settings.dir)) throw new Error(`${pkg.name}: run release/propose in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`);
+const requireCleanCheckout = async ({ settings, nextVersionTask }) => {
+	if (!await isClean(settings.dir)) throw new Error(`Run release/propose in a clean checkout. Ensure setup and ${nextVersionTask} leave no staged, unstaged or untracked changes.`);
 };
 /**
 * Runs `prepare-release` for `version`, and returns what it printed and the
@@ -256,7 +256,7 @@ const proposeRelease = async (proposer, pkg, version) => {
 			version
 		};
 	}
-	await requireCleanCheckout(proposer, pkg);
+	await requireCleanCheckout(proposer);
 	const release = await writeRelease(proposer, pkg, {
 		base,
 		version
@@ -277,7 +277,7 @@ const proposePackage = async (proposer, pkg) => {
 		info(`${pkg.name}: skipped, as ${pending.tag} from pull request #${pending.pullRequest.number} has no published release yet`);
 		return nothing;
 	}
-	await requireCleanCheckout(proposer, pkg);
+	await requireCleanCheckout(proposer);
 	const version = await readNextVersion(pkg, proposer.settings, proposer.nextVersionTask);
 	if (version === "") {
 		info(`${pkg.name}: nothing to release`);
@@ -314,7 +314,8 @@ const propose = async (dir) => {
 			repositoryUrl: github.repository.url
 		}
 	};
-	setOutputs(await proposePackage(proposer, findPackage(packages, name)));
+	const pkg = findPackage(packages, name);
+	setOutputs(await forPackage(pkg, async () => proposePackage(proposer, pkg)));
 };
 const run = async () => {
 	try {

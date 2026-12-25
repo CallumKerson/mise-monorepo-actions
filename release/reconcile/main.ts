@@ -12,7 +12,7 @@ import {
   draftRelease,
   findMergedRelease
 } from '../release-pull-requests.js'
-import { type Package, readPackages } from '../packages.js'
+import { type Package, forPackage, readPackages } from '../packages.js'
 import { getInput, info, setFailed, setOutput } from '@actions/core'
 import { checkMise } from '../../shared/mise.js'
 import { readWorkspace } from '../../shared/workspace.js'
@@ -99,10 +99,13 @@ const reconcile = async (dir: string): Promise<void> => {
     repositoryName: github.repository.name
   })
   const drafted: DraftedRelease[] = []
-  // One package at a time, so the log reads in folder order
+  // One package at a time, so the log reads in folder order. The first failure
+  // Ends the run with no output; a rerun finds the drafts already made.
   for (const pkg of packages) {
-    // oxlint-disable-next-line no-await-in-loop
-    drafted.push(...(await draftPackage(github, pkg)))
+    drafted.push(
+      // oxlint-disable-next-line no-await-in-loop
+      ...(await forPackage(pkg, async () => draftPackage(github, pkg)))
+    )
   }
   setOutput('releases', drafted)
 }

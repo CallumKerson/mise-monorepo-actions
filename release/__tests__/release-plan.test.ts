@@ -151,6 +151,27 @@ describe('release/plan', () => {
     }
   )
 
+  it('names the package and task that failed and sets no output', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({
+      'apps/api/mise.toml': releaseTasks('2.0.0'),
+      'apps/web/mise.toml':
+        '[tasks.next-version]\nrun = "echo no tags >&2; exit 1"\n\n[tasks.prepare-release]\nrun = "true"\n'
+    })
+    await createGitHub()
+    await setUpAction('release/plan', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toContain(
+      'web: mise run //apps/web:next-version failed:'
+    )
+    expect(action().failure).toContain('no tags')
+    expect(logged('info')).toContain('api: 2.0.0')
+    expect(action().outputs).toStrictEqual({})
+  })
+
   it('runs without the project tools when auto-install is off', async () => {
     expect.hasAssertions()
 
@@ -397,7 +418,7 @@ describe('release/plan', () => {
       await run()
 
       expect(action().failure).toBe(
-        'The release pull request title "Release the web app" doesn\'t read "chore(release): web v<version>"'
+        'web: The release pull request title "Release the web app" doesn\'t read "chore(release): web v<version>"'
       )
     })
   })

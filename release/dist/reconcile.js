@@ -1,4 +1,4 @@
-import { checkReleaseCommit, connect, createTag, draftRelease, findMergedRelease, getInput, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-141d6cac.js";
+import { checkReleaseCommit, connect, createTag, draftRelease, findMergedRelease, forPackage, getInput, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-347663be.js";
 import { checkMise } from "./mise-a9397445.js";
 // release/reconcile/main.ts
 /**
@@ -56,7 +56,7 @@ const reconcile = async (dir) => {
 		repositoryName: github.repository.name
 	});
 	const drafted = [];
-	for (const pkg of packages) drafted.push(...await draftPackage(github, pkg));
+	for (const pkg of packages) drafted.push(...await forPackage(pkg, async () => draftPackage(github, pkg)));
 	setOutput("releases", drafted);
 };
 const run = async () => {

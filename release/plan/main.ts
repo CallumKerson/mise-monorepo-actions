@@ -6,7 +6,7 @@ import {
   connect,
   findPendingRelease
 } from '../release-pull-requests.js'
-import { type Package, readPackages } from '../packages.js'
+import { type Package, forPackage, readPackages } from '../packages.js'
 import { type ReleaseTaskSettings, readNextVersion } from '../release-tasks.js'
 import { info, setFailed, setOutput } from '@actions/core'
 import { checkMise } from '../../shared/mise.js'
@@ -72,10 +72,12 @@ const plan = async (dir: string): Promise<void> => {
   }
   const planned: PlannedRelease[] = []
   // One package at a time, so their tasks never run at once and the log
-  // Reads in folder order
+  // Reads in folder order. The first failure ends the run with no output.
   for (const pkg of packages) {
-    // oxlint-disable-next-line no-await-in-loop
-    planned.push(...(await planPackage(planner, pkg)))
+    planned.push(
+      // oxlint-disable-next-line no-await-in-loop
+      ...(await forPackage(pkg, async () => planPackage(planner, pkg)))
+    )
   }
   setOutput('releases', planned)
 }

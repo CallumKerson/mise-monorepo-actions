@@ -232,7 +232,7 @@ describe('release/reconcile', () => {
       await run()
 
       expect(action().failure).toBe(
-        `Tag web-v1.2.0 is at ${sha('c')}, not at ${sha('b')}, the merge commit of release pull request #1. Delete the tag or point it at the merge commit.`
+        `web: Tag web-v1.2.0 is at ${sha('c')}, not at ${sha('b')}, the merge commit of release pull request #1. Delete the tag or point it at the merge commit.`
       )
     })
   })
@@ -281,7 +281,7 @@ describe('release/reconcile', () => {
       await run()
 
       expect(action().failure).toBe(
-        `Tag web-v1.2.0 is at ${sha('c')}, not at ${sha('b')}, the merge commit of release pull request #1. Delete the tag or point it at the merge commit.`
+        `web: Tag web-v1.2.0 is at ${sha('c')}, not at ${sha('b')}, the merge commit of release pull request #1. Delete the tag or point it at the merge commit.`
       )
       expect(github.repository.releases).toStrictEqual([])
     })
@@ -435,6 +435,56 @@ describe('release/reconcile', () => {
     ).toStrictEqual(['api-v1.1.0', 'web-v1.1.0'])
   })
 
+  it('stops at the first failing package, and a rerun picks up from there', async () => {
+    expect.hasAssertions()
+
+    await createMonorepo({
+      'apps/api/mise.toml': releaseTasks,
+      'apps/web/mise.toml': releaseTasks
+    })
+    const github = await createGitHub()
+    for (const name of ['api', 'web']) {
+      github.addPullRequest(
+        {
+          head: `release/${name}`,
+          mergeCommitSha: sha('b'),
+          title: `chore(release): ${name} v1.2.0`
+        },
+        { merged: true }
+      )
+    }
+    github.repository.refs.set('tags/web-v1.2.0', sha('c'))
+    await setUpAction('release/reconcile', { token: 'test-token' })
+
+    await run()
+
+    expect({
+      failure: action().failure,
+      outputs: action().outputs
+    }).toStrictEqual({
+      failure: expect.stringContaining('web: Tag web-v1.2.0 is at') as string,
+      outputs: {}
+    })
+    expect(github.repository.releases).toMatchObject([
+      { draft: true, tagName: 'api-v1.2.0' }
+    ])
+
+    github.repository.refs.delete('tags/web-v1.2.0')
+    await setUpAction('release/reconcile', { token: 'test-token' })
+
+    await run()
+
+    expect(action().failure).toBeUndefined()
+    expect(releases()).toMatchObject([
+      { package: 'api', tag: 'api-v1.2.0' },
+      { package: 'web', tag: 'web-v1.2.0' }
+    ])
+    expect(github.repository.releases).toMatchObject([
+      { draft: true, tagName: 'api-v1.2.0' },
+      { draft: true, tagName: 'web-v1.2.0' }
+    ])
+  })
+
   it('leaves out a package whose latest release is published', async () => {
     expect.hasAssertions()
 
@@ -524,7 +574,7 @@ describe('release/reconcile', () => {
       await run()
 
       expect(action().failure).toBe(
-        'web: release pull request #1\'s title says 1.0.0, but its release commit holds 1.2.3. Change its title to "chore(release): web v1.2.3", correct its description, which becomes the release notes, then run this again.'
+        'web: Release pull request #1\'s title says 1.0.0, but its release commit holds 1.2.3. Change its title to "chore(release): web v1.2.3", correct its description, which becomes the release notes, then run this again.'
       )
       expect([...github.repository.refs.keys()]).not.toContain(
         'tags/web-v1.0.0'
@@ -577,7 +627,7 @@ describe('release/reconcile', () => {
     await run()
 
     expect(action().failure).toBe(
-      'The release pull request title "Release web 1.2.0" doesn\'t read "chore(release): web v<version>"'
+      'web: The release pull request title "Release web 1.2.0" doesn\'t read "chore(release): web v<version>"'
     )
     expect(github.repository.releases).toStrictEqual([])
   })
