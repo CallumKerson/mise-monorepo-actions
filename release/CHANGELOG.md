@@ -1,5 +1,17 @@
 # Changelog
 
+## release-v0.5.0
+
+### Features
+
+- give each package's folder in plan and reconcile outputs (#150)
+
+### Fixes
+
+- accept any version format and check it before proposing (#146)
+- fail reconcile when title and release commit disagree (#148)
+- keep release pull requests up to date when a ruleset requires it (#158)
+
 ## release-v0.4.0
 
 ### Breaking changes
