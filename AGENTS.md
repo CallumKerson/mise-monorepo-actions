@@ -37,8 +37,9 @@ request to pass CI on the latest `main` before it merges. `rebaseWhen` in the
 Renovate config overrides the shared preset, which would leave Renovate's pull
 requests behind `main`.
 
-The README's examples pin this repo's latest releases. Renovate updates them
-after each release and merges the change itself, so hk's `readme_pins` step
+The README is a short overview; the detail is in `docs/`, one page per topic.
+The examples in both pin this repo's latest releases. Renovate updates them
+after each release and merges the change itself, so hk's `doc_pins` step
 checks that each action, input and task script an example uses exists in the
 release it pins. An example of an unreleased input fails it: document the
 input in prose, and add it to the example once it's released.

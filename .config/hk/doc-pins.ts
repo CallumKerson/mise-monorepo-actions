@@ -1,5 +1,5 @@
 /**
- * Checks that the README's examples work with the releases they pin: each
+ * Checks that the examples in the docs work with the releases they pin: each
  * action exists at its commit, takes every input the example passes and gets
  * every input it requires, the task scripts exist at their tag, and every
  * example of a package uses the same release.
@@ -84,12 +84,23 @@ const checkStep = async (step: Step): Promise<string[]> => {
 const checkTask = async (path: string, ref: string): Promise<string[]> =>
   (await show(ref, path)) === null ? [`${path} doesn't exist at ${ref}`] : []
 
-const readme = await readFile('README.md', 'utf8')
-const steps = [...readme.matchAll(/^```yaml\n(?<yaml>.*?)^```$/gmsu)].flatMap(
+const { stdout: files } = await git('git', [
+  'ls-files',
+  'README.md',
+  'docs/*.md'
+])
+const contents = await Promise.all(
+  files
+    .trim()
+    .split('\n')
+    .map(async (file) => readFile(file, 'utf8'))
+)
+const docs = contents.join('\n')
+const steps = [...docs.matchAll(/^```yaml\n(?<yaml>.*?)^```$/gmsu)].flatMap(
   (block) => findSteps(parse(block.groups?.yaml ?? ''))
 )
 const tasks = [
-  ...readme.matchAll(
+  ...docs.matchAll(
     /mise-monorepo-actions\.git\/\/(?<path>[^?\s]+)\?ref=(?<ref>[^"\s]+)/gu
   )
 ]
@@ -116,7 +127,7 @@ const problems = [
 ]
 
 // A pin the parser missed, such as one in a block that isn't YAML
-const pins = readme.split(`uses: ${repository}/`).length - 1
+const pins = docs.split(`uses: ${repository}/`).length - 1
 if (steps.length !== pins) {
   problems.push(
     `read ${steps.length} of the ${pins} examples that use an action`
@@ -125,7 +136,7 @@ if (steps.length !== pins) {
 
 for (const name of ['affected', 'release']) {
   const versions = new Set(
-    readme.match(new RegExp(`\\b${name}-v\\d+\\.\\d+\\.\\d+`, 'gu'))
+    docs.match(new RegExp(`\\b${name}-v\\d+\\.\\d+\\.\\d+`, 'gu'))
   )
   if (versions.size > 1) {
     problems.push(`the examples mix releases: ${[...versions].join(', ')}`)
@@ -133,6 +144,6 @@ for (const name of ['affected', 'release']) {
 }
 
 if (problems.length > 0) {
-  process.stderr.write(`README.md:\n  ${problems.join('\n  ')}\n`)
+  process.stderr.write(`README.md and docs/:\n  ${problems.join('\n  ')}\n`)
   process.exitCode = 1
 }

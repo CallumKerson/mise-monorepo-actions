@@ -9,9 +9,9 @@ are mise projects with mise tasks.
 
 **Gate task**:
 The task that is a project's whole CI check, composed with `depends`. Every
-project needs one, unless a project with one depends on it or it is a
-`custom:` project; the `affected` coverage check enforces this, and can be
-turned off. A folder that is no project can hold one too.
+project needs one, unless it is a `custom:` project; the `affected` coverage
+check enforces this, and can be turned off. A folder that is no project can hold
+one too.
 
 **Extra task**:
 A task named after the gate task in `affected`'s `tasks` input, such as

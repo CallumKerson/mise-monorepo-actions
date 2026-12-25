@@ -1,68 +1,94 @@
 # Custom release tasks
 
-Define the tasks in each package's mise config. This minimal example proposes
-`1.2.3` every time it runs. In a real version task, print nothing when the
-package has no releasable changes.
+You can write either release task yourself, in any language. This page is the
+contract the actions expect. If you only want to adjust the defaults, see
+[`next-version`](next-version.md#customise-it) and
+[`prepare-release`](prepare-release.md#customise-it).
+
+## Example
+
+This package has a single number as its version, and releases whenever a file it
+depends on changes. It needs tags, so check out with `fetch-depth: 0`:
 
 ```toml
 [tasks.next-version]
-run = "printf '%s\\n' 1.2.3"
+run = '''
+cd "$(git rev-parse --show-toplevel)"
+last=$(git tag --sort=-creatordate | grep -E "$RELEASE_TAG_PATTERN" | head -n 1)
+if [ -z "$last" ]; then
+  echo 1
+elif ! git diff --quiet "$last" HEAD -- $RELEASE_PATHS; then
+  echo $((${last##*-v} + 1))
+fi
+'''
 
 [tasks.prepare-release]
 run = '''
-printf '%s\n' "$RELEASE_VERSION" > VERSION
-printf 'Release %s\n' "$RELEASE_TAG"
+echo "$RELEASE_VERSION" > VERSION
+echo "Release $RELEASE_VERSION"
 '''
 ```
 
-Plan and propose independently invoke `next-version` from the package's own
-folder, unless the package has a pending release. Only propose runs
-`prepare-release`. Reconcile discovers packages by the two task names and runs
-neither task. If you rename either task, set the same name in plan, propose
-and reconcile.
+## What each task must do
 
-| Variable | `next-version` | `prepare-release` |
-| --- | --- | --- |
-| `RELEASE_NAME` | Package's folder name, or the repository name for a root package | Same |
-| `RELEASE_TAG_PATTERN` | Pattern to select this package's existing tags | Same |
-| `RELEASE_PATHS` | Package and transitive dependency paths relative to the repository root | Same |
-| `RELEASE_VERSION` | | Version printed by `next-version` |
-| `RELEASE_TAG` | | `<name>-v<version>` or `v<version>` for the root |
-| `RELEASE_URL` | | Release page URL for the tag |
+`next-version`:
 
-For a package in `libs/core` that depends on `shared`, `paths-format: space`
-(the default) gives `libs/core shared`. Use `comma` for `libs/core,shared`,
-`newline` for one path per line, or `json` for `["libs/core","shared"]`.
-Prefer JSON when paths can contain the chosen separator. The root package
-sees only `.` (or `["."]` in JSON), which covers the whole checkout.
+- Print the next version to stdout, or nothing if there is nothing to release.
+- Change no files.
 
-Both tasks have their stdout trimmed, so send logs from either task to
-stderr. The writing task's stdout becomes the pull request body.
+`prepare-release`:
 
-The version's format is up to you: `1.2.3`, `1.2.3-rc.1`, `2026.12`,
-`2026.01.05` and `5` all work, and only the default git-cliff tasks need
-SemVer. The version goes into the pull request's title, such as
-`chore(release): core v2026.12`, and the tag, such as `core-v2026.12`, so
-it must:
+- Edit whatever files the release needs, anywhere in the repository.
+- Print the release notes to stdout. They become the pull request's body.
 
-- be one line with no whitespace
-- start with a digit: leave out the `v`, as the actions add it
-- make a valid [Git tag][git-tag], which rules out `1..2` and `1.2.lock`
+Both run in the package's folder. Send logs to stderr, as stdout is the result.
 
-Plan and propose fail on any other version before they change anything on
-GitHub.
+`release/plan` and `release/propose` each run `next-version`. Only
+`release/propose` runs `prepare-release`. `release/reconcile` and
+`release/comment` look for the tasks to find your packages, but run neither.
 
-Both tasks run with plain `mise run`, so your mise settings decide whether the
-package's tools are installed and its `auto = true` deps providers run first.
-To skip them, see [Skipping project tools and
-dependencies](../README.md#skipping-project-tools-and-dependencies).
+## Environment
 
-Keep `next-version` read-only. Propose checks that the checkout is clean
-before both tasks and that its commit matches the default branch head before
-preparing the release. Only `prepare-release` should edit files. The signed
-commit includes staged and unstaged edits and deletions, and non-ignored new
-files anywhere in the checkout. It can add or edit regular non-executable
-files and delete files. Symlinks and mode changes fail before writing to
-GitHub.
+| Variable | Value |
+| --- | --- |
+| `RELEASE_NAME` | The package's folder name, or the repository's name for the root package |
+| `RELEASE_TAG_PATTERN` | A regular expression that matches the start of this package's tags |
+| `RELEASE_PATHS` | The folders of the package and everything it depends on, relative to the repository root. Only `.` for the root package |
+| `RELEASE_VERSION` | The version `next-version` printed. `prepare-release` only |
+| `RELEASE_TAG` | The release's tag, such as `web-v1.2.0`. `prepare-release` only |
+| `RELEASE_URL` | The release's page, which works once it is published. `prepare-release` only |
 
-[git-tag]: https://git-scm.com/docs/git-check-ref-format
+The `paths-format` input of `release/plan` and `release/propose` sets how
+`RELEASE_PATHS` is written:
+
+| `paths-format` | `RELEASE_PATHS` |
+| --- | --- |
+| `space` (default) | `libs/core shared` |
+| `comma` | `libs/core,shared` |
+| `newline` | One path per line |
+| `json` | `["libs/core","shared"]` |
+
+## Versions
+
+Any format works, such as `1.2.3`, `1.2.3-rc.1`, `2026.12` or `5`, as long as the
+version:
+
+- is one line with no whitespace
+- starts with a digit. The actions add the `v`
+- makes a valid [Git tag](https://git-scm.com/docs/git-check-ref-format), which
+  rules out `1..2` and `1.2.lock`
+
+The actions fail on anything else before they change anything on GitHub.
+
+## Files
+
+`release/propose` commits every change `prepare-release` leaves in the checkout,
+apart from files Git ignores. Two limits apply:
+
+- The checkout must be clean before each task runs, so `next-version` and your
+  setup steps must leave no changes behind.
+- Changes must be to regular files. Symlinks, executable files and mode changes
+  make the action fail.
+
+To run the tasks without installing the package's tools first, see
+[Skip tools and dependencies](release-tasks.md#skip-tools-and-dependencies).
