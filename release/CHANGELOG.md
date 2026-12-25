@@ -1,5 +1,11 @@
 # Changelog
 
+## release-v0.6.0
+
+### Features
+
+- add an auto-merge input to propose (#159)
+
 ## release-v0.5.0
 
 ### Features
