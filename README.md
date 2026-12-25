@@ -473,7 +473,8 @@ The root has no release tasks and never gets a bare `v<version>` tag.
 
 Install a GitHub App with repository Contents and Pull requests read/write
 permissions. Set `RELEASE_APP_CLIENT_ID` as an Actions variable and
-`RELEASE_APP_PRIVATE_KEY` as an Actions secret. The Release workflow runs on
+`RELEASE_APP_PRIVATE_KEY` as a secret of the `release` environment, which only
+`main` can use. The Release workflow runs on
 pushes to `main` once the variable is present. It can also be started from
 `main` with the Run workflow button. It drafts merged release pull requests
 and then publishes the drafts, while it plans the next proposals alongside.

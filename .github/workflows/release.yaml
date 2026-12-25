@@ -9,7 +9,8 @@
 # - propose: open or update each package's release pull request.
 #
 # Every job uses the release GitHub App's token, not GITHUB_TOKEN, whose tags
-# and pull requests start no workflows.
+# and pull requests start no workflows. Its key is in the `release` environment,
+# which only main can use, so no other branch's workflows can read it.
 name: Release
 
 on:
@@ -35,6 +36,9 @@ env:
 jobs:
   reconcile:
     if: github.ref == 'refs/heads/main'
+    environment:
+      name: release  # holds the app's key, for main only
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -64,6 +68,9 @@ jobs:
   publish:
     needs: reconcile
     if: needs.reconcile.outputs.drafts != '[]'
+    environment:
+      name: release  # holds the app's key, for main only
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -89,6 +96,9 @@ jobs:
           tag: ${{ matrix.tag }}
 
   plan:
+    environment:
+      name: release  # holds the app's key, for main only
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -120,6 +130,9 @@ jobs:
   propose:
     needs: plan
     if: needs.plan.outputs.proposals != '[]'
+    environment:
+      name: release  # holds the app's key, for main only
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
