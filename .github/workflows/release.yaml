@@ -42,7 +42,7 @@ jobs:
       name: release  # holds the app's key, for main only
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -74,7 +74,7 @@ jobs:
       name: release  # holds the app's key, for main only
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
     strategy:
@@ -103,7 +103,7 @@ jobs:
       name: release  # holds the app's key, for main only
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -137,7 +137,7 @@ jobs:
       name: release  # holds the app's key, for main only
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
     strategy:
