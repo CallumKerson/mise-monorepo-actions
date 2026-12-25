@@ -393,6 +393,12 @@ dependencies. For any others, add a `packageRules` entry that sets
 `semanticCommitType` to `fix`. Reverts need the `revert:` type: git's
 default `Revert "..."` message isn't a conventional commit, so it's left out.
 
+Each entry is the commit's description, after its scope in bold if it has one:
+`fix(parser): read tabs` becomes `**parser:** read tabs`. The package's own
+name and `deps` aren't shown as scopes. In the changelog, a pull request number
+that ends the subject, such as `(#12)`, links to the pull request. GitHub
+links it in the release notes itself.
+
 In the root mise config, add the following templates. These use mise's
 experimental task templates and fetch the script and its config from the
 same release. To use another release, change the tag in both URLs.
@@ -431,9 +437,10 @@ file, relative to the package folder or absolute.
 `prepare-release` renders the release twice with git-cliff: once with
 `RELEASE_OUTPUT=changelog`, which it prepends to `CHANGELOG.md`, and once
 with `RELEASE_OUTPUT=notes`, which it prints for the pull request and
-release. The shipped config gives only the changelog a `## <tag>` heading,
-as the pull request's and release's titles name the version already. Your
-own config can read the variable with
+release. The shipped config gives only the changelog a heading,
+`## [<tag>](<release URL>)`, as the pull request's and release's titles name
+the version already. The link works once the release is published. Your own
+config can read the variable with
 `get_env(name="RELEASE_OUTPUT", default="changelog")` to do the same, or to
 render anything else differently. A config that ignores it renders the same
 text for both. It updates the package's static version in
