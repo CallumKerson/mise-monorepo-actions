@@ -35,7 +35,8 @@ env:
 
 jobs:
   reconcile:
-    if: github.ref == 'refs/heads/main'
+    name: reconcile merged releases
+    if: ${{ github.ref == 'refs/heads/main' }}
     environment:
       name: release  # holds the app's key, for main only
       deployment: false
@@ -67,7 +68,7 @@ jobs:
 
   publish:
     needs: reconcile
-    if: needs.reconcile.outputs.drafts != '[]'
+    if: ${{ needs.reconcile.outputs.drafts != '[]' }}
     environment:
       name: release  # holds the app's key, for main only
       deployment: false
@@ -96,6 +97,7 @@ jobs:
           tag: ${{ matrix.tag }}
 
   plan:
+    name: plan the next releases
     environment:
       name: release  # holds the app's key, for main only
       deployment: false
@@ -129,7 +131,7 @@ jobs:
 
   propose:
     needs: plan
-    if: needs.plan.outputs.proposals != '[]'
+    if: ${{ needs.plan.outputs.proposals != '[]' }}
     environment:
       name: release  # holds the app's key, for main only
       deployment: false

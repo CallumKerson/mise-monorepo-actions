@@ -30,11 +30,16 @@ env:
   # the new entry into .config/mise.lock
   MISE_LOCKED: "1"
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
+    name: build dist
     if: >-
-      startsWith(github.head_ref, 'renovate/') &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      ${{ startsWith(github.head_ref, 'renovate/') &&
+      github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -60,6 +65,7 @@ jobs:
           retention-days: 1
 
   push:
+    name: push a changed dist
     needs: build
     environment:
       name: dist  # holds the app's key, for any branch
