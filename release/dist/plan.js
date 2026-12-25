@@ -1,4 +1,4 @@
-import { connect, findPendingRelease, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-cd5edd35.js";
+import { connect, findPendingRelease, info, readPackages, readWorkspace, setFailed, setOutput } from "./core-a0f220b4.js";
 import { readNextVersion, readReleaseInputs } from "./settings-06e9d2be.js";
 import { checkMise } from "./mise-a9397445.js";
 // release/plan/main.ts

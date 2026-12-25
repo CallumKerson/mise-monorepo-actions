@@ -111,6 +111,11 @@ interface FakeRepository {
   releaseListPages: number[]
   /** Branches, such as `release/web`, that rules stop anyone moving */
   protectedBranches: Set<string>
+  /**
+   * Whether a ruleset makes pull requests up to date with the default branch
+   * before they merge, or null when the plan has no rulesets
+   */
+  requiresUpToDate: boolean | null
   /** A response injected before a release branch ref update. */
   refUpdateFailure?: {
     status: number
@@ -523,24 +528,57 @@ const changesSince = (
 const compareFileLimit = 300
 
 /**
- * GET /repos/{owner}/{repo}/compare/{base}...{head}: the files `head` changes
- * since its merge base with `base`, as GitHub lists them: at most 300. A file
- * the fake deletes counts as removed, any other as modified.
+ * GET /repos/{owner}/{repo}/rules/branches/{branch}: a deletion rule, which
+ * has no parameters, and the default branch's required checks
+ */
+const listBranchRules: Handler = (repository, request) => {
+  if (repository.requiresUpToDate === null) {
+    return failure(
+      403,
+      'Upgrade to GitHub Pro or make this repository public to enable this feature.'
+    )
+  }
+  const rules = [
+    { type: 'deletion' },
+    {
+      parameters: {
+        required_status_checks: [{ context: 'ci' }],
+        strict_required_status_checks_policy: repository.requiresUpToDate
+      },
+      type: 'required_status_checks'
+    }
+  ]
+  return page(
+    request.params.branch === repository.defaultBranch ? rules : [],
+    request
+  )
+}
+
+/**
+ * GET /repos/{owner}/{repo}/compare/{base}...{head}: how many commits `head`
+ * is behind `base`, and the files it changes since their merge base, as GitHub
+ * lists them: at most 300. A file the fake deletes counts as removed, any
+ * other as modified.
  */
 const compare: Handler = (repository, { params }) => {
-  const [base = '', head = ''] = (params.basehead ?? '').split('...')
-  const files = [
-    ...changesSince(
-      repository,
-      revisionSha(repository, base),
-      revisionSha(repository, head)
-    )
-  ].map(([filename, contents]) =>
-    contents === null
-      ? { filename, sha: '0'.repeat(40), status: 'removed' }
-      : { filename, sha: blobSha(contents), status: 'modified' }
+  const [base = '', head = ''] = (params.basehead ?? '')
+    .split('...')
+    .map((revision) => revisionSha(repository, revision))
+  const reached = new Set(history(repository, head))
+  const behind = history(repository, base).filter((sha) => !reached.has(sha))
+  const files = [...changesSince(repository, base, head)].map(
+    ([filename, contents]) =>
+      contents === null
+        ? { filename, sha: '0'.repeat(40), status: 'removed' }
+        : { filename, sha: blobSha(contents), status: 'modified' }
   )
-  return { json: { files: files.slice(0, compareFileLimit) }, status: 200 }
+  return {
+    json: {
+      behind_by: behind.length,
+      files: files.slice(0, compareFileLimit)
+    },
+    status: 200
+  }
 }
 
 /** A made-up SHA for `text`, unique within a run */
@@ -706,6 +744,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', repositoryPath('/git/commits'), createCommit],
   ['PATCH', repositoryPath('/git/refs/(?<ref>.+)'), updateRef],
   ['GET', repositoryPath('/compare/(?<basehead>.+)'), compare],
+  ['GET', repositoryPath('/rules/branches/(?<branch>.+)'), listBranchRules],
   ['GET', repositoryPath('/issues/(?<number>\\d+)/comments'), listComments],
   ['POST', repositoryPath('/issues/(?<number>\\d+)/comments'), createComment]
 ]
@@ -978,6 +1017,7 @@ const createGitHub = async ({
     refs: new Map([['heads/main', 'a'.repeat(40)]]),
     releaseListPages: [],
     releases: [],
+    requiresUpToDate: false,
     tagObjects: new Map(),
     token,
     trees: new Map()

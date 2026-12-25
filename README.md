@@ -253,10 +253,12 @@ pull request before another starts.
 Each package has at most one release pull request. When one is open and its
 title, body or files no longer match, `release/propose` resets
 `release/<name>` to the default branch's head, commits again and updates the
-title and body, even when the version changed. It leaves a pull request in a
-merge queue alone, and skips one whose branch GitHub refuses to reset, such
-as under a ruleset, each with a warning: the next push to the default branch
-retries it.
+title and body, even when the version changed. It does the same for a pull
+request that is only behind the default branch, when a ruleset requires
+branches to be up to date before merging. It doesn't detect that setting in
+classic branch protection. It leaves a pull request in a merge queue alone,
+and skips one whose branch GitHub refuses to reset, such as under a ruleset,
+each with a warning: the next push to the default branch retries it.
 
 Pull requests, pushes and tags made with the workflow's own `GITHUB_TOKEN`
 start no workflows, so give `release/reconcile` and `release/propose` a GitHub
