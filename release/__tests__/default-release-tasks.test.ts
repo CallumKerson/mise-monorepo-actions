@@ -67,12 +67,12 @@ describe('default release tasks', () => {
     ).resolves.toBe(`# Changelog\n\n## web-v0.1.0\n\n${notes}\n`)
   })
 
-  it('links the changelog heading to the release and shows useful scopes', async () => {
+  it('links the changelog to the release and pull requests, and shows useful scopes', async () => {
     expect.hasAssertions()
 
     const repo = await createMonorepo({ 'web/mise.toml': config })
     await repo.commit({ 'web/a.txt': 'a' }, 'fix(web): repair a link')
-    await repo.commit({ 'web/b.txt': 'b' }, 'fix(parser): read tabs')
+    await repo.commit({ 'web/b.txt': 'b' }, 'fix(parser): read tabs (#12)')
     await repo.commit({ 'web/c.txt': 'c' }, 'fix(deps): update a library')
     const url = 'https://github.com/acme/monorepo/releases/tag/web-v0.1.0'
 
@@ -87,7 +87,7 @@ describe('default release tasks', () => {
         '### Fixes',
         '',
         '- repair a link',
-        '- **parser:** read tabs',
+        '- **parser:** read tabs (#12)',
         '',
         '### Dependencies',
         '',
@@ -96,7 +96,9 @@ describe('default release tasks', () => {
     )
     await expect(
       readFile(path.join(repo.dir, 'web/CHANGELOG.md'), 'utf8')
-    ).resolves.toBe(`# Changelog\n\n## [web-v0.1.0](${url})\n\n${notes}\n`)
+    ).resolves.toBe(
+      `# Changelog\n\n## [web-v0.1.0](${url})\n\n${notes.replace('(#12)', '([#12](https://github.com/acme/monorepo/pull/12))')}\n`
+    )
   })
 
   it('writes notes with tight lists and one blank line between blocks', async () => {

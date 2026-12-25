@@ -3,19 +3,26 @@
 # RELEASE_OUTPUT=changelog, and for the release notes with
 # RELEASE_OUTPUT=notes. Only the changelog needs a heading, as the pull
 # request's and release's titles name the version. It links to the release,
-# which exists once it's published. A commit's scope is left
-# out where it adds nothing: the package's own name, and `deps`, which has its
-# own section.
+# which exists once it's published. The changelog also links the pull request
+# number that ends a squashed commit's subject; GitHub does so itself in the
+# notes, but not in files. A commit's scope is left out where it adds nothing:
+# the package's own name, and `deps`, which has its own section.
 body = """
-{% if get_env(name="RELEASE_OUTPUT", default="changelog") == "changelog" %}\
+{% set output = get_env(name="RELEASE_OUTPUT", default="changelog") %}\
 {% set url = get_env(name="RELEASE_URL", default="") %}\
+{% set repository = url | split(pat="/releases/tag/") | first %}\
+{% set pull_link = "([#$1](" ~ repository ~ "/pull/$1))" %}\
+{% if output == "changelog" %}\
 ## {% if url %}[{{ version }}]({{ url }}){% else %}{{ version }}{% endif %}
 {% endif %}{% for group, entries in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in entries %}
 - {% if commit.scope and commit.scope != "deps" and commit.scope != get_env(name="RELEASE_NAME", default="") %}\
 **{{ commit.scope }}:** {% endif %}\
-{{ commit.message | split(pat="\n") | first | trim }}
+{% set subject = commit.message | split(pat="\n") | first | trim %}\
+{% if url and output == "changelog" %}\
+{{ subject | replace_regex(from='\\(#([0-9]+)\\)$', to=pull_link) }}\
+{% else %}{{ subject }}{% endif %}
 {%- endfor %}
 {% endfor %}
 """

@@ -395,7 +395,9 @@ default `Revert "..."` message isn't a conventional commit, so it's left out.
 
 Each entry is the commit's description, after its scope in bold if it has one:
 `fix(parser): read tabs` becomes `**parser:** read tabs`. The package's own
-name and `deps` aren't shown as scopes.
+name and `deps` aren't shown as scopes. In the changelog, a pull request number
+that ends the subject, such as `(#12)`, links to the pull request. GitHub
+links it in the release notes itself.
 
 In the root mise config, add the following templates. These use mise's
 experimental task templates and fetch the script and its config from the
