@@ -306,7 +306,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       - id: reconcile
-        uses: CallumKerson/mise-monorepo-actions/release/reconcile@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+        uses: CallumKerson/mise-monorepo-actions/release/reconcile@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           token: ${{ steps.app-token.outputs.token }}
 
@@ -322,7 +322,7 @@ jobs:
           fetch-depth: 0
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
       - id: plan
-        uses: CallumKerson/mise-monorepo-actions/release/plan@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+        uses: CallumKerson/mise-monorepo-actions/release/plan@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           token: ${{ github.token }}
 
@@ -347,7 +347,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd  # v5.6.1
-      - uses: CallumKerson/mise-monorepo-actions/release/propose@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+      - uses: CallumKerson/mise-monorepo-actions/release/propose@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           package: ${{ matrix.package }}
           token: ${{ steps.app-token.outputs.token }}
@@ -394,12 +394,12 @@ same release. To use another release, change the tag in both URLs.
 experimental = true
 
 [task_templates.release-next-version]
-file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.4.0"
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.5.0"
 tools = { git-cliff = "2.14.2" }
 env = { RELEASE_TASK = "next-version" }
 
 [task_templates.release-prepare]
-file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.4.0"
+file = "git::https://github.com/CallumKerson/mise-monorepo-actions.git//release/tasks/release.sh?ref=release-v0.5.0"
 tools = { git-cliff = "2.14.2" }
 env = { RELEASE_TASK = "prepare-release" }
 ```
@@ -558,7 +558,7 @@ when `release/reconcile` lists the package:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           tag: ${{ needs.attach-web-assets.outputs.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -626,7 +626,7 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           token: ${{ steps.app-token.outputs.token }}
           tag: ${{ inputs.tag }}
@@ -678,7 +678,7 @@ Run the asset jobs and the publish jobs as two matrices over the same list:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: CallumKerson/mise-monorepo-actions/release/publish@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+      - uses: CallumKerson/mise-monorepo-actions/release/publish@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           tag: ${{ matrix.tag }}
           token: ${{ steps.app-token.outputs.token }}
@@ -722,7 +722,7 @@ jobs:
           # release run needn't trust the default branch's cache
           install: false
           cache: false
-      - uses: CallumKerson/mise-monorepo-actions/release/comment@37c475e1a8a5f964430404d0f57e225f62688168  # release-v0.4.0
+      - uses: CallumKerson/mise-monorepo-actions/release/comment@fbc0873bf9cf97c3a9e2c38de9fcdc8015dea473  # release-v0.5.0
         with:
           tag: ${{ github.event.release.tag_name }}
           token: ${{ github.token }}
