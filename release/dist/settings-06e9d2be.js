@@ -1,4 +1,4 @@
-import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern, versionProblem } from "./core-cec3a993.js";
+import { capture, formatPaths, getInput, parsePathsFormat, releaseTag, releaseTagPattern, versionProblem } from "./core-141d6cac.js";
 import path from "node:path";
 // release/release-tasks.ts
 /**

@@ -5,6 +5,7 @@
 import {
   type BranchHead,
   type GitHub,
+  type MergeMethod,
   type NewPullRequest,
   type OpenPullRequest,
   type ProposedRelease,
@@ -15,6 +16,7 @@ import {
   findPendingRelease,
   holdsRelease,
   isInMergeQueue,
+  mergeMethods,
   openPullRequest,
   openReleasePullRequest,
   releaseBaseHead,
@@ -43,14 +45,15 @@ interface Outcome {
   pullRequest: PullRequest | null
 }
 
-const mergeMethods = ['merge', 'rebase', 'squash'] as const
+/** A merge method, or `auto` for the first one allowed */
+type AutoMerge = 'auto' | MergeMethod
 
-type MergeMethod = (typeof mergeMethods)[number]
+const autoMerges: AutoMerge[] = ['auto', ...mergeMethods]
 
 /** What proposing a package's release needs */
 interface Proposer {
   /** How a new release pull request merges itself, or null to leave it to you */
-  autoMerge: MergeMethod | null
+  autoMerge: AutoMerge | null
   github: GitHub
   settings: ReleaseTaskSettings
   nextVersionTask: string
@@ -64,12 +67,12 @@ const nothing: Outcome = {
 }
 
 /** The `auto-merge` input, or null when it is empty. Fails on a bad one. */
-const readAutoMerge = (): MergeMethod | null => {
+const readAutoMerge = (): AutoMerge | null => {
   const input = getInput('auto-merge')
-  const method = mergeMethods.find((known) => known === input) ?? null
+  const method = autoMerges.find((known) => known === input) ?? null
   if (input !== '' && method === null) {
     throw new Error(
-      `auto-merge is ${input}, but must be empty or one of ${mergeMethods.join(', ')}`
+      `auto-merge is ${input}, but must be empty or one of ${autoMerges.join(', ')}`
     )
   }
   return method
@@ -142,8 +145,12 @@ const autoMergeRelease = async (
     return
   }
   try {
-    await enableAutoMerge(github, created, autoMerge)
-    info(`${pkg.name}: turned on auto-merge for #${created.number}`)
+    const method = await enableAutoMerge(github, created, autoMerge)
+    info(
+      method === null
+        ? `${pkg.name}: pull request #${created.number} joins the merge queue once it is ready`
+        : `${pkg.name}: turned on auto-merge for pull request #${created.number}, with the ${method} method`
+    )
   } catch (error: unknown) {
     const reason = error instanceof Error ? error.message : String(error)
     warning(

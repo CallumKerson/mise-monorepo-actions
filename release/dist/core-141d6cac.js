@@ -19669,13 +19669,19 @@ new Context();
 function getOctokit(token, options, ...additionalPlugins) {
 	return new (GitHub.plugin(...additionalPlugins))(getOctokitOptions(token, options));
 }
-// release/github/client.ts
+const tooManyRequests = 429;
 /** The release branch could not be written and a later push can retry */
 var SkipReleaseError = class extends Error {
 	name = "SkipReleaseError";
 };
 /** The HTTP status of a failed request, or 0 when it got no reply */
 const statusOf = (error) => error.status ?? 0;
+/** Whether GitHub refused a request for its rate limit */
+const isRateLimited = (status, message, error) => {
+	const { response } = error;
+	const headers = response?.headers ?? {};
+	return status === tooManyRequests || status === 403 && ("retry-after" in headers || headers["x-ratelimit-remaining"] === "0" || /rate limit|abuse detection/iu.test(message));
+};
 /** Connects to the run's repository with `token` */
 const connect = (token) => ({
 	octokit: getOctokit(token, { baseUrl: process.env.GITHUB_API_URL ?? "https://api.github.com" }),
@@ -19712,6 +19718,94 @@ const branchHead = async (github, branch) => {
 };
 /** Prepare against the same branch used to find pending releases */
 const releaseBaseHead = async (github) => branchHead(github, await releaseBase(github));
+// release/github/rules.ts
+/**
+* The rules rulesets apply to `branch`. There are none on a plan without
+* rulesets, where GitHub refuses to list them.
+*/
+const branchRules = async ({ octokit, repository }, branch) => {
+	try {
+		return await octokit.paginate(octokit.rest.repos.getBranchRules, {
+			branch,
+			owner: repository.owner,
+			repo: repository.name
+		});
+	} catch (error) {
+		const status = statusOf(error);
+		const message = error instanceof Error ? error.message : String(error);
+		if ((status === 403 || status === 404) && !isRateLimited(status, message, error)) return [];
+		throw error;
+	}
+};
+// release/github/auto-merge.ts
+/** The merge methods, in the order `auto` tries them */
+const mergeMethods = [
+	"merge",
+	"squash",
+	"rebase"
+];
+const mergeSettingsQuery = `
+query MergeSettings($id: ID!) {
+  node(id: $id) {
+    ... on PullRequest {
+      baseRefName
+      isMergeQueueEnabled
+      repository { mergeCommitAllowed rebaseMergeAllowed squashMergeAllowed }
+    }
+  }
+}`;
+const readMergeSettings = async ({ octokit }, pullRequest) => {
+	const { node } = await octokit.graphql(mergeSettingsQuery, { id: pullRequest.nodeId });
+	const allows = {
+		merge: node.repository.mergeCommitAllowed,
+		rebase: node.repository.rebaseMergeAllowed,
+		squash: node.repository.squashMergeAllowed
+	};
+	return {
+		allowed: mergeMethods.filter((method) => allows[method]),
+		base: node.baseRefName,
+		hasMergeQueue: node.isMergeQueueEnabled
+	};
+};
+/** The first method that the repository's settings and every ruleset allow */
+const firstAllowedMethod = async (github, { allowed, base }) => {
+	const rules = await branchRules(github, base);
+	const found = allowed.find((method) => rules.every((rule) => {
+		if (rule.type === "required_linear_history") return method !== "merge";
+		return rule.type !== "pull_request" || (rule.parameters?.allowed_merge_methods?.includes(method) ?? true);
+	}));
+	if (!found) throw new Error(`the repository's settings and ${base}'s rulesets allow no merge method in common`);
+	return found;
+};
+/** The method to ask for, or null to leave it to the merge queue */
+const chooseMethod = async (github, settings, wanted) => {
+	if (settings.hasMergeQueue) return null;
+	return wanted === "auto" ? firstAllowedMethod(github, settings) : wanted;
+};
+const enableAutoMergeMutation = `
+mutation EnableAutoMerge($id: ID!, $head: GitObjectID!, $mergeMethod: PullRequestMergeMethod) {
+  enablePullRequestAutoMerge(
+    input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: $mergeMethod }
+  ) { clientMutationId }
+}`;
+/**
+* Turns on auto-merge for the pull request with `wanted`, or for `auto` the
+* first method allowed, and returns the method. Returns null when the base
+* branch has a merge queue: the pull request joins it when ready, and the
+* queue's settings choose the method. Fails when the pull request's head has
+* moved, or when, without a queue, the repository doesn't allow auto-merge or
+* has nothing for the pull request to wait for.
+*/
+const enableAutoMerge = async (github, pullRequest, wanted) => {
+	const settings = await readMergeSettings(github, pullRequest);
+	const method = await chooseMethod(github, settings, wanted);
+	await github.octokit.graphql(enableAutoMergeMutation, {
+		head: pullRequest.headSha,
+		id: pullRequest.nodeId,
+		...method !== null && { mergeMethod: method.toUpperCase() }
+	});
+	return method;
+};
 // shared/exec.ts
 const execFileAsync = promisify(execFile);
 /** The JSON from mise for a large monorepo can outgrow the default 1 MiB */
@@ -20176,20 +20270,13 @@ const isInMergeQueue = async ({ octokit, repository }, pullRequest) => {
 };
 // release/github/proposals.ts
 const unauthorised = 401;
-const forbidden = 403;
 const conflict = 409;
 const unprocessable = 422;
-const tooManyRequests = 429;
-const isRateLimited = (status, message, error) => {
-	const { response } = error;
-	const headers = response?.headers ?? {};
-	return status === tooManyRequests || status === forbidden && ("retry-after" in headers || headers["x-ratelimit-remaining"] === "0" || /rate limit|abuse detection/iu.test(message));
-};
 /** A hint for a known branch refusal, or null for an unexpected error. */
 const refusalHint = (status, message) => {
-	if (status === forbidden && /resource not accessible|write access.*(?:required|not granted)/iu.test(message)) return " (the token may lack contents write permission)";
+	if (status === 403 && /resource not accessible|write access.*(?:required|not granted)/iu.test(message)) return " (the token may lack contents write permission)";
 	return [
-		forbidden,
+		403,
 		conflict,
 		unprocessable
 	].includes(status) && /protected (?:ref|branch)|repository rule violations|GH006|GH013|cannot force-push/iu.test(message) ? "" : null;
@@ -20326,23 +20413,9 @@ const changesBetween = async ({ octokit, repository }, base, head) => {
 		held: files.flatMap((file) => [...file.status === "renamed" ? [`${file.previous_filename} -`] : [], file.status === "removed" ? `${file.filename} -` : `${file.filename} ${file.sha}`]).toSorted()
 	};
 };
-/**
-* Whether a ruleset stops pull requests that are behind `branch` from
-* merging. GitHub refuses to list rules on a plan without rulesets.
-*/
-const requiresUpToDate = async ({ octokit, repository }, branch) => {
-	try {
-		return (await octokit.paginate(octokit.rest.repos.getBranchRules, {
-			branch,
-			owner: repository.owner,
-			repo: repository.name
-		})).some((rule) => rule.type === "required_status_checks" && rule.parameters?.strict_required_status_checks_policy === true);
-	} catch (error) {
-		const status = statusOf(error);
-		const message = error instanceof Error ? error.message : String(error);
-		if ((status === forbidden || status === 404) && !isRateLimited(status, message, error)) return false;
-		throw error;
-	}
+/** Whether a ruleset stops pull requests that are behind `branch` from merging */
+const requiresUpToDate = async (github, branch) => {
+	return (await branchRules(github, branch)).some((rule) => rule.type === "required_status_checks" && rule.parameters?.strict_required_status_checks_policy === true);
 };
 /**
 * Whether the open release pull request already holds the release: the same
@@ -20402,24 +20475,6 @@ const openReleasePullRequest = async (github, pkg, release) => {
 		title,
 		url: data.html_url
 	};
-};
-const enableAutoMergeMutation = `
-mutation EnableAutoMerge($id: ID!, $head: GitObjectID!, $mergeMethod: PullRequestMergeMethod!) {
-  enablePullRequestAutoMerge(
-    input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: $mergeMethod }
-  ) { clientMutationId }
-}`;
-/**
-* Turns on auto-merge for the pull request with `method`, such as `squash`.
-* Fails when its head has moved, or when the repository doesn't allow
-* auto-merge or has nothing for the pull request to wait for.
-*/
-const enableAutoMerge = async ({ octokit }, pullRequest, method) => {
-	await octokit.graphql(enableAutoMergeMutation, {
-		head: pullRequest.headSha,
-		id: pullRequest.nodeId,
-		mergeMethod: method.toUpperCase()
-	});
 };
 /**
 * Updates the open release pull request to hold `release`: commits the
@@ -20957,4 +21012,4 @@ function warning(message, properties = {}) {
 function info(message) {
 	process.stdout.write(message + os.EOL);
 }
-export { SkipReleaseError, capture, checkReleaseCommit, connect, createTag, draftRelease, enableAutoMerge, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };
+export { SkipReleaseError, capture, checkReleaseCommit, connect, createTag, draftRelease, enableAutoMerge, findMergedRelease, findPendingRelease, findPreviousTag, findRelease, findTaggedPackage, formatPaths, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, parsePathsFormat, publishRelease, readPackages, readWorkspace, releaseBaseHead, releaseBranch, releaseName, releaseTag, releaseTagPattern, setFailed, setOutput, updateReleasePullRequest, versionProblem, warning };

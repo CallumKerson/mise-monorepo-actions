@@ -508,6 +508,103 @@ describe('release/propose', () => {
       }
     )
 
+    it.each([
+      { expected: 'MERGE', repository: {}, when: 'everything is allowed' },
+      {
+        expected: 'SQUASH',
+        repository: { mergeMethods: new Set(['rebase', 'squash'] as const) },
+        when: 'the repository refuses merge commits'
+      },
+      {
+        expected: 'REBASE',
+        repository: { mergeMethods: new Set(['rebase'] as const) },
+        when: 'the repository only allows rebasing'
+      },
+      {
+        expected: 'REBASE',
+        repository: { rulesetMergeMethods: ['rebase' as const] },
+        when: 'a ruleset only allows rebasing'
+      },
+      {
+        expected: 'SQUASH',
+        repository: { requiresLinearHistory: true },
+        when: 'a ruleset requires a linear history'
+      },
+      {
+        expected: 'SQUASH',
+        repository: {
+          mergeMethods: new Set(['squash'] as const),
+          requiresUpToDate: null
+        },
+        when: 'the plan has no rulesets'
+      }
+    ])(
+      'uses $expected for auto when $when',
+      async ({ expected, repository }) => {
+        expect.hasAssertions()
+
+        const { github } = await webMonorepo()
+        Object.assign(github.repository, repository)
+        await setUpAction('release/propose', {
+          ...inputs,
+          'auto-merge': 'auto'
+        })
+
+        await run()
+
+        expect(action().failure).toBeUndefined()
+        expect(logged('warning')).toStrictEqual([])
+        expect(github.repository.pullRequests).toMatchObject([
+          { autoMerge: expected }
+        ])
+      }
+    )
+
+    it.each(['auto', 'merge'])(
+      "leaves the method to the base branch's merge queue for %s, even when the repository doesn't allow auto-merge",
+      async (method) => {
+        expect.hasAssertions()
+
+        const { github } = await webMonorepo()
+        github.repository.allowsAutoMerge = false
+        github.repository.mergeQueueMethod = 'REBASE'
+        await setUpAction('release/propose', {
+          ...inputs,
+          'auto-merge': method
+        })
+
+        await run()
+
+        expect(action().failure).toBeUndefined()
+        expect(logged('warning')).toStrictEqual([])
+        expect(logged('info')).toContain(
+          'web: pull request #1 joins the merge queue once it is ready'
+        )
+        expect(github.repository.pullRequests).toMatchObject([
+          { autoMerge: 'REBASE' }
+        ])
+      }
+    )
+
+    it('leaves the pull request open, with a warning, when auto finds no allowed method', async () => {
+      expect.hasAssertions()
+
+      const { github } = await webMonorepo()
+      github.repository.mergeMethods = new Set(['merge'])
+      github.repository.rulesetMergeMethods = ['squash']
+      await setUpAction('release/propose', { ...inputs, 'auto-merge': 'auto' })
+
+      await run()
+
+      expect(action().failure).toBeUndefined()
+      expect(github.repository.pullRequests).toMatchObject([
+        { autoMerge: null, state: 'open' }
+      ])
+      expect(logged('warning').join('\n')).toContain(
+        "the repository's settings and main's rulesets allow no merge method in common"
+      )
+    })
+
     it('stays off unless asked for', async () => {
       expect.hasAssertions()
 
@@ -585,7 +682,7 @@ describe('release/propose', () => {
       await run()
 
       expect(action().failure).toContain(
-        'auto-merge is true, but must be empty or one of merge, rebase, squash'
+        'auto-merge is true, but must be empty or one of auto, merge, squash, rebase'
       )
       expect([...github.repository.refs.keys()]).toStrictEqual(['heads/main'])
       expect(github.repository.pullRequests).toStrictEqual([])

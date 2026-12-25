@@ -5,6 +5,8 @@ import { getOctokit } from '@actions/github'
 
 /** The status GitHub gives for a missing ref */
 const notFound = 404
+const forbidden = 403
+const tooManyRequests = 429
 
 /** The release branch could not be written and a later push can retry */
 class SkipReleaseError extends Error {
@@ -14,6 +16,25 @@ class SkipReleaseError extends Error {
 /** The HTTP status of a failed request, or 0 when it got no reply */
 const statusOf = (error: unknown): number =>
   (error as { status?: number }).status ?? 0
+
+/** Whether GitHub refused a request for its rate limit */
+const isRateLimited = (
+  status: number,
+  message: string,
+  error: unknown
+): boolean => {
+  const { response } = error as {
+    response?: { headers: Record<string, string> }
+  }
+  const headers = response?.headers ?? {}
+  return (
+    status === tooManyRequests ||
+    (status === forbidden &&
+      ('retry-after' in headers ||
+        headers['x-ratelimit-remaining'] === '0' ||
+        /rate limit|abuse detection/iu.test(message)))
+  )
+}
 
 /** A client for the run's repository */
 interface GitHub {
@@ -143,6 +164,8 @@ export {
   branchHead,
   connect,
   defaultBranch,
+  forbidden,
+  isRateLimited,
   notFound,
   releaseBase,
   releaseBaseHead,

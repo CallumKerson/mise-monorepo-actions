@@ -261,11 +261,17 @@ and skips one whose branch GitHub refuses to reset, such as under a ruleset,
 each with a warning: the next push to the default branch retries it.
 
 To release without merging by hand, set the `auto-merge` input of
-`release/propose` to `squash`, `merge` or `rebase`. It turns on GitHub's
-auto-merge as it opens the pull request, which then merges once it meets the
-default branch's requirements. The repository must allow auto-merge, and must
-require at least one check or review, as GitHub refuses auto-merge when there
-is nothing to wait for. If GitHub refuses, the action warns and leaves the pull
+`release/propose` to `auto`. It turns on GitHub's auto-merge as it opens the
+pull request, which then merges once it meets the default branch's
+requirements. `auto` uses the first of `merge`, `squash` and `rebase` that the
+repository's settings and rulesets allow, or name one of those yourself, as
+you must if only classic branch protection rules out merge commits. If the
+default branch has a merge queue, the pull request joins it when ready, and
+the queue's own setting decides the method.
+
+Without a merge queue, the repository must allow auto-merge, and must require
+at least one check or review, as GitHub refuses auto-merge when there is
+nothing to wait for. If GitHub refuses, the action warns and leaves the pull
 request open. It never turns auto-merge on for a pull request that is already
 open, so to hold a release, turn auto-merge off on its pull request.
 
