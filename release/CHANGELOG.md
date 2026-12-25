@@ -1,5 +1,11 @@
 # Changelog
 
+## [release-v0.8.0](https://github.com/CallumKerson/mise-monorepo-actions/releases/tag/release-v0.8.0)
+
+### Features
+
+- link releases and pull requests in the default changelog ([#165](https://github.com/CallumKerson/mise-monorepo-actions/pull/165))
+
 ## release-v0.7.0
 
 ### Features
