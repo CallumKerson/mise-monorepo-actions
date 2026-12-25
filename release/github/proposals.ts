@@ -1,11 +1,14 @@
 import {
   type BranchHead,
   type GitHub,
+  type NewPullRequest,
   type ProposedRelease,
   type PullRequest,
   SkipReleaseError,
   branchHead,
   defaultBranch,
+  forbidden,
+  isRateLimited,
   notFound,
   releaseBranch,
   releaseTitle,
@@ -13,31 +16,12 @@ import {
 } from './client.js'
 import type { FileChanges } from '../working-tree.js'
 import type { Package } from '../packages.js'
+import { branchRules } from './rules.js'
 import { createHash } from 'node:crypto'
 
 const unauthorised = 401
-const forbidden = 403
 const conflict = 409
 const unprocessable = 422
-const tooManyRequests = 429
-
-const isRateLimited = (
-  status: number,
-  message: string,
-  error: unknown
-): boolean => {
-  const { response } = error as {
-    response?: { headers: Record<string, string> }
-  }
-  const headers = response?.headers ?? {}
-  return (
-    status === tooManyRequests ||
-    (status === forbidden &&
-      ('retry-after' in headers ||
-        headers['x-ratelimit-remaining'] === '0' ||
-        /rate limit|abuse detection/iu.test(message)))
-  )
-}
 
 /** A hint for a known branch refusal, or null for an unexpected error. */
 const refusalHint = (status: number, message: string): string | null => {
@@ -234,36 +218,17 @@ const changesBetween = async (
   return { behind, held }
 }
 
-/**
- * Whether a ruleset stops pull requests that are behind `branch` from
- * merging. GitHub refuses to list rules on a plan without rulesets.
- */
+/** Whether a ruleset stops pull requests that are behind `branch` from merging */
 const requiresUpToDate = async (
-  { octokit, repository }: GitHub,
+  github: GitHub,
   branch: string
 ): Promise<boolean> => {
-  try {
-    const rules = await octokit.paginate(octokit.rest.repos.getBranchRules, {
-      branch,
-      owner: repository.owner,
-      repo: repository.name
-    })
-    return rules.some(
-      (rule) =>
-        rule.type === 'required_status_checks' &&
-        rule.parameters?.strict_required_status_checks_policy === true
-    )
-  } catch (error: unknown) {
-    const status = statusOf(error)
-    const message = error instanceof Error ? error.message : String(error)
-    if (
-      (status === forbidden || status === notFound) &&
-      !isRateLimited(status, message, error)
-    ) {
-      return false
-    }
-    throw error
-  }
+  const rules = await branchRules(github, branch)
+  return rules.some(
+    (rule) =>
+      rule.type === 'required_status_checks' &&
+      rule.parameters?.strict_required_status_checks_policy === true
+  )
 }
 
 /**
@@ -337,7 +302,7 @@ const openReleasePullRequest = async (
   github: GitHub,
   pkg: Package,
   release: ProposedRelease
-): Promise<PullRequest> => {
+): Promise<NewPullRequest> => {
   const { base, headSha, title } = await commitRelease(github, pkg, release)
   const { data } = await github.octokit.rest.pulls.create({
     base: base.branch,
@@ -351,6 +316,7 @@ const openReleasePullRequest = async (
     body: release.body,
     headSha,
     mergeCommitSha: '',
+    nodeId: data.node_id,
     number: data.number,
     title,
     url: data.html_url

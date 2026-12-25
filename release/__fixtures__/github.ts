@@ -40,6 +40,8 @@ interface FakePullRequest {
   mergeCommitSha: string | null
   /** Whether it is in the base branch's merge queue */
   inMergeQueue: boolean
+  /** The merge method auto-merge will use, such as `SQUASH`, or null when off */
+  autoMerge: string | null
   /** The bodies of its comments, oldest first */
   comments: string[]
 }
@@ -116,6 +118,16 @@ interface FakeRepository {
    * before they merge, or null when the plan has no rulesets
    */
   requiresUpToDate: boolean | null
+  /** Whether the repository's settings allow auto-merge */
+  allowsAutoMerge: boolean
+  /** The merge methods the repository's settings allow */
+  mergeMethods: Set<'merge' | 'rebase' | 'squash'>
+  /** The merge methods the default branch's ruleset allows */
+  rulesetMergeMethods: ('merge' | 'rebase' | 'squash')[]
+  /** Whether the default branch's ruleset refuses merge commits */
+  requiresLinearHistory: boolean
+  /** The merge method of the default branch's merge queue, or null for none */
+  mergeQueueMethod: string | null
   /** A response injected before a release branch ref update. */
   refUpdateFailure?: {
     status: number
@@ -204,6 +216,9 @@ const blobSha = (contents: string): string => {
     .digest('hex')
 }
 
+/** The pull request's GraphQL ID */
+const nodeId = ({ number }: FakePullRequest): string => `PR_${number}`
+
 const pullRequestJson = (
   repository: FakeRepository,
   pullRequest: FakePullRequest
@@ -221,6 +236,7 @@ const pullRequestJson = (
   html_url: `https://github.com/${repository.owner}/${repository.name}/pull/${pullRequest.number}`,
   merge_commit_sha: pullRequest.mergeCommitSha,
   merged_at: pullRequest.mergedAt,
+  node_id: nodeId(pullRequest),
   number: pullRequest.number,
   state: pullRequest.state,
   title: pullRequest.title
@@ -349,6 +365,7 @@ const createPullRequest: Handler = (repository, { body }) => {
     return failure(422, `A pull request already exists for ${head}`)
   }
   const created: FakePullRequest = {
+    autoMerge: null,
     base,
     body: text,
     comments: [],
@@ -529,7 +546,8 @@ const compareFileLimit = 300
 
 /**
  * GET /repos/{owner}/{repo}/rules/branches/{branch}: a deletion rule, which
- * has no parameters, and the default branch's required checks
+ * has no parameters, and the default branch's required checks, merge methods
+ * and linear history
  */
 const listBranchRules: Handler = (repository, request) => {
   if (repository.requiresUpToDate === null) {
@@ -540,6 +558,13 @@ const listBranchRules: Handler = (repository, request) => {
   }
   const rules = [
     { type: 'deletion' },
+    ...(repository.requiresLinearHistory
+      ? [{ type: 'required_linear_history' }]
+      : []),
+    {
+      parameters: { allowed_merge_methods: repository.rulesetMergeMethods },
+      type: 'pull_request'
+    },
     {
       parameters: {
         required_status_checks: [{ context: 'ci' }],
@@ -779,6 +804,68 @@ const mergeQueue = (
       }
 }
 
+/**
+ * The MergeSettings query: a pull request's base branch, whether that has a
+ * merge queue, and the merge methods the repository's settings allow
+ */
+const mergeSettings = (
+  repository: FakeRepository,
+  { id }: Record<string, unknown>
+): Reply => {
+  const found = repository.pullRequests.find(
+    (pullRequest) => nodeId(pullRequest) === id
+  )
+  const { mergeMethods } = repository
+  return {
+    json: {
+      data: {
+        node: {
+          baseRefName: found?.base,
+          isMergeQueueEnabled: repository.mergeQueueMethod !== null,
+          repository: {
+            mergeCommitAllowed: mergeMethods.has('merge'),
+            rebaseMergeAllowed: mergeMethods.has('rebase'),
+            squashMergeAllowed: mergeMethods.has('squash')
+          }
+        }
+      }
+    },
+    status: 200
+  }
+}
+
+/**
+ * The EnableAutoMerge mutation: turns on auto-merge for a pull request whose
+ * head is still `head`, when the repository allows it. A merge queue uses its
+ * own method, whatever the request says, and needs no repository setting.
+ */
+const enableAutoMerge = (
+  repository: FakeRepository,
+  { head, id, mergeMethod }: Record<string, unknown>
+): Reply => {
+  const found = repository.pullRequests.find(
+    (pullRequest) => nodeId(pullRequest) === id
+  )
+  if (found === undefined) {
+    return graphqlErrors(
+      `Could not resolve to a node with the global id of '${String(id)}'`
+    )
+  }
+  if (repository.mergeQueueMethod === null && !repository.allowsAutoMerge) {
+    return graphqlErrors(
+      'Pull request Auto merge is not allowed for this repository'
+    )
+  }
+  if (head !== repository.refs.get(`heads/${found.head}`)) {
+    return graphqlErrors('Head branch was modified. Review and try again.')
+  }
+  found.autoMerge = repository.mergeQueueMethod ?? String(mergeMethod)
+  return {
+    json: { data: { enablePullRequestAutoMerge: { clientMutationId: null } } },
+    status: 200
+  }
+}
+
 /** GraphQL's page size, as the actions ask for it */
 const graphqlPageSize = 100
 
@@ -900,7 +987,11 @@ const operations: Record<
   string,
   (repository: FakeRepository, variables: Record<string, unknown>) => Reply
 > = {
+  EnableAutoMerge: (repository, variables) =>
+    enableAutoMerge(repository, variables),
   MergeQueue: (repository, variables) => mergeQueue(repository, variables),
+  MergeSettings: (repository, variables) =>
+    mergeSettings(repository, variables),
   ReleaseCommits: (repository, variables) =>
     releaseCommits(repository, variables),
   ReleasePathHistory: (repository, variables) =>
@@ -1006,9 +1097,12 @@ const createGitHub = async ({
   token?: string
 } = {}): Promise<FakeGitHub> => {
   const repository: FakeRepository = {
+    allowsAutoMerge: true,
     blobs: new Map(),
     commits: new Map(),
     defaultBranch: 'main',
+    mergeMethods: new Set(['merge', 'rebase', 'squash']),
+    mergeQueueMethod: null,
     name,
     owner,
     protectedBranches: new Set(),
@@ -1017,7 +1111,9 @@ const createGitHub = async ({
     refs: new Map([['heads/main', 'a'.repeat(40)]]),
     releaseListPages: [],
     releases: [],
+    requiresLinearHistory: false,
     requiresUpToDate: false,
+    rulesetMergeMethods: ['merge', 'squash', 'rebase'],
     tagObjects: new Map(),
     token,
     trees: new Map()
@@ -1055,6 +1151,7 @@ const createGitHub = async ({
   ) => {
     const mergedAt = pullRequest.mergedAt ?? (merged ? nextMergeTime() : null)
     const added: FakePullRequest = {
+      autoMerge: null,
       base: repository.defaultBranch,
       body: '',
       comments: [],

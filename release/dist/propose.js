@@ -1,4 +1,4 @@
-import { SkipReleaseError, capture, connect, findPendingRelease, getInput, holdsRelease, info, isInMergeQueue, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-a0f220b4.js";
+import { SkipReleaseError, capture, connect, enableAutoMerge, findPendingRelease, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-141d6cac.js";
 import { readNextVersion, readReleaseInputs, runReleaseTask } from "./settings-06e9d2be.js";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
@@ -102,10 +102,18 @@ const workingTreeChanges = async (dir) => {
 * The release/propose action: opens or updates one package's release pull
 * request
 */
+const autoMerges = ["auto", ...mergeMethods];
 const nothing = {
 	operation: "unchanged",
 	pullRequest: null,
 	version: ""
+};
+/** The `auto-merge` input, or null when it is empty. Fails on a bad one. */
+const readAutoMerge = () => {
+	const input = getInput("auto-merge");
+	const method = autoMerges.find((known) => known === input) ?? null;
+	if (input !== "" && method === null) throw new Error(`auto-merge is ${input}, but must be empty or one of ${autoMerges.join(", ")}`);
+	return method;
 };
 /** The package named `name`. Fails, naming the packages, when there is none */
 const findPackage = (packages, name) => {
@@ -140,14 +148,29 @@ const skipWrite = (pkg, error, outcome) => {
 	};
 };
 /**
+* Turns on auto-merge for the new release pull request, if asked to. Only
+* warns when GitHub refuses, as the pull request can still be merged by hand.
+*/
+const autoMergeRelease = async ({ autoMerge, github }, pkg, created) => {
+	if (autoMerge === null) return;
+	try {
+		const method = await enableAutoMerge(github, created, autoMerge);
+		info(method === null ? `${pkg.name}: pull request #${created.number} joins the merge queue once it is ready` : `${pkg.name}: turned on auto-merge for pull request #${created.number}, with the ${method} method`);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		warning(`${pkg.name}: could not turn on auto-merge for pull request #${created.number}, so turn it on or merge it by hand: ${reason}`);
+	}
+};
+/**
 * Opens the package's release pull request for `release`. Skips it when
 * GitHub refuses to reset a release branch left from an earlier release.
 */
-const openRelease = async (github, pkg, release) => {
+const openRelease = async (proposer, pkg, release) => {
 	const { version } = release;
 	try {
-		const created = await openReleasePullRequest(github, pkg, release);
+		const created = await openReleasePullRequest(proposer.github, pkg, release);
 		info(`${pkg.name}: opened pull request #${created.number} for ${version}`);
+		await autoMergeRelease(proposer, pkg, created);
 		return {
 			operation: "created",
 			pullRequest: created,
@@ -239,7 +262,7 @@ const proposeRelease = async (proposer, pkg, version) => {
 		version
 	});
 	const open = await openPullRequest(github, pkg, release.base.branch);
-	return open === null ? openRelease(github, pkg, release) : revisitRelease(github, pkg, {
+	return open === null ? openRelease(proposer, pkg, release) : revisitRelease(github, pkg, {
 		open,
 		release
 	});
@@ -272,6 +295,7 @@ const setOutputs = ({ operation, pullRequest, version }) => {
 const propose = async (dir) => {
 	await checkMise(dir);
 	const inputs = readReleaseInputs();
+	const autoMerge = readAutoMerge();
 	const name = getInput("package", { required: true });
 	const github = connect(inputs.token);
 	const packages = readPackages(await readWorkspace(dir), {
@@ -280,6 +304,7 @@ const propose = async (dir) => {
 		repositoryName: github.repository.name
 	});
 	const proposer = {
+		autoMerge,
 		github,
 		nextVersionTask: inputs.nextVersionTask,
 		prepareReleaseTask: inputs.prepareReleaseTask,

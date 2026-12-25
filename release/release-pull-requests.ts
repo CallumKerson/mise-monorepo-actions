@@ -5,6 +5,11 @@ export {
   releaseBaseHead,
   releaseBranch
 } from './github/client.js'
+export {
+  type MergeMethod,
+  enableAutoMerge,
+  mergeMethods
+} from './github/auto-merge.js'
 export { commentOnce } from './github/comments.js'
 export { includedPullRequests } from './github/included.js'
 export {
@@ -31,6 +36,7 @@ export type {
   BranchHead,
   GitHub,
   MergedRelease,
+  NewPullRequest,
   OpenPullRequest,
   ProposedRelease,
   PullRequest,

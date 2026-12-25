@@ -32,6 +32,16 @@ inputs:
       The format of `RELEASE_PATHS`: `space`, `comma`, `newline` or `json`
     required: false
     default: space
+  auto-merge:
+    description: >-
+      Turn on auto-merge as the release pull request opens, with the merge
+      method `merge`, `squash` or `rebase`, or `auto` for the first of those
+      that the repository and its rulesets allow. A merge queue uses its own
+      method instead. Empty leaves it off. Without a merge queue, the repository
+      must allow auto-merge, and must require a check or review for the pull
+      request to wait for
+    required: false
+    default: ""
 
 outputs:
   version:
