@@ -28,9 +28,10 @@ points at its entry. hk's `dist` step rebuilds and stages both on every
 commit, and its check fails when either isn't a fresh build, so don't edit
 them by hand. `mise run build` rebuilds them. Renovate can't run the build, so
 `.github/workflows/rebuild-dist.yaml` does it on `renovate/*` pull requests and
-pushes the result as the release GitHub App. `gitIgnoredAuthors` in
-`.github/renovate.json` holds that app's commit email, so Renovate keeps updating
-the branch. On `main`, `dist/` can't go stale: its ruleset requires a pull
+pushes the result as a GitHub App of its own, which can only write this
+repository's contents, as pull requests can read its key. `gitIgnoredAuthors` in
+`.github/renovate.json` holds the commit email, so Renovate keeps updating the
+branch. On `main`, `dist/` can't go stale: its ruleset requires a pull
 request to pass CI on the latest `main` before it merges. `rebaseWhen` in the
 Renovate config overrides the shared preset, which would leave Renovate's pull
 requests behind `main`.
