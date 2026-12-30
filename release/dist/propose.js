@@ -1,4 +1,4 @@
-import { SkipReleaseError, capture, connect, enableAutoMerge, findPendingRelease, forPackage, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-347663be.js";
+import { SkipReleaseError, capture, connect, enableAutoMerge, findPendingRelease, forPackage, getInput, holdsRelease, info, isInMergeQueue, mergeMethods, openPullRequest, openReleasePullRequest, readPackages, readWorkspace, releaseBaseHead, setFailed, setOutput, updateReleasePullRequest, warning } from "./core-c449d35f.js";
 import { readNextVersion, readReleaseInputs, runReleaseTask } from "./settings-06e9d2be.js";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
